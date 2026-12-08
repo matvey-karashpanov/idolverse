@@ -1,13 +1,82 @@
 import { createServer } from 'node:http';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import { readFile, stat } from 'node:fs/promises';
+import { extname, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 
 const { Pool } = pg;
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const port = Number(process.env.PORT || 3001);
 const allowedOrigin = process.env.CORS_ORIGIN || 'http://localhost:5173';
+const frontendDirectory = resolve(fileURLToPath(new URL('../dist/', import.meta.url)));
+const contentTypes = new Map([
+  ['.css', 'text/css; charset=utf-8'],
+  ['.html', 'text/html; charset=utf-8'],
+  ['.ico', 'image/x-icon'],
+  ['.jpeg', 'image/jpeg'],
+  ['.jpg', 'image/jpeg'],
+  ['.js', 'text/javascript; charset=utf-8'],
+  ['.json', 'application/json; charset=utf-8'],
+  ['.png', 'image/png'],
+  ['.svg', 'image/svg+xml'],
+  ['.webp', 'image/webp'],
+  ['.woff', 'font/woff'],
+  ['.woff2', 'font/woff2'],
+]);
 const sessions = new Map();
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+
+async function serveFrontend(request, response, url) {
+  if (
+    process.env.NODE_ENV !== 'production' ||
+    !['GET', 'HEAD'].includes(request.method) ||
+    url.pathname === '/api' ||
+    url.pathname.startsWith('/api/')
+  ) {
+    return false;
+  }
+
+  let pathname;
+  try {
+    pathname = decodeURIComponent(url.pathname);
+  } catch {
+    sendJson(response, 400, { error: 'Invalid path' });
+    return true;
+  }
+
+  let filePath = resolve(frontendDirectory, `.${pathname}`);
+  if (filePath !== frontendDirectory && !filePath.startsWith(`${frontendDirectory}${sep}`)) {
+    sendJson(response, 400, { error: 'Invalid path' });
+    return true;
+  }
+
+  try {
+    if (!(await stat(filePath)).isFile()) throw new Error('Not a file');
+  } catch {
+    if (!request.headers.accept?.includes('text/html')) {
+      sendJson(response, 404, { error: 'Not found' });
+      return true;
+    }
+    filePath = resolve(frontendDirectory, 'index.html');
+  }
+
+  try {
+    const body = await readFile(filePath);
+    const extension = extname(filePath).toLowerCase();
+    const isHashedAsset = pathname.startsWith('/assets/');
+    response.writeHead(200, {
+      'Content-Type': contentTypes.get(extension) || 'application/octet-stream',
+      'Cache-Control': extension === '.html'
+        ? 'no-cache'
+        : isHashedAsset ? 'public, max-age=31536000, immutable' : 'public, max-age=3600',
+    });
+    response.end(request.method === 'HEAD' ? undefined : body);
+  } catch {
+    sendJson(response, 404, { error: 'Not found' });
+  }
+  return true;
+}
 
 const routes = new Map([
   ['/api/idols', `
@@ -718,11 +787,13 @@ const server = createServer(async (request, response) => {
     return;
   }
 
+  if (await serveFrontend(request, response, url)) return;
+
   sendJson(response, 404, { error: 'Not found' });
 });
 
-server.listen(port, () => {
-  console.log(`IDOLVERSE API listening on http://localhost:${port}`);
+server.listen(port, '0.0.0.0', () => {
+  console.log(`IDOLVERSE server listening on port ${port}`);
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

@@ -1,0 +1,30 @@
+# Free Render Postgres is for temporary previews and is deleted after 30 days.
+# Choose a persistent paid database plan before using this deployment for real data.
+services:
+  - type: web
+    name: idolverse
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: idolverse-db
+          property: connectionString
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD_HASH
+        sync: false
+
+databases:
+  - name: idolverse-db
+    databaseName: idolverse
+    user: idolverse
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "18"
