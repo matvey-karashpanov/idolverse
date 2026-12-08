@@ -7,6 +7,10 @@ import { AdminPage } from './AdminPage';
 import idolsReducer from '../features/idols/idolsSlice';
 import correctionsReducer from '../features/corrections/correctionsSlice';
 
+function jsonResponse<T>(body: T): Response {
+  return { ok: true, json: async () => body } as Response;
+}
+
 function renderAdmin() {
   const store = configureStore({
     reducer: { idols: idolsReducer, corrections: correctionsReducer },
@@ -24,8 +28,8 @@ describe('AdminPage access', () => {
   beforeEach(() => {
     localStorage.clear();
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => String(input) === '/api/auth/me'
-      ? { ok: true, json: async () => ({ role: 'user' }) }
-      : { ok: true, json: async () => [] }));
+      ? jsonResponse({ role: 'user' })
+      : jsonResponse([])));
   });
 
   afterEach(() => vi.unstubAllGlobals());
@@ -39,8 +43,8 @@ describe('AdminPage access', () => {
 
   it('shows the admin workspace for an administrator session', async () => {
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => String(input) === '/api/auth/me'
-      ? { ok: true, json: async () => ({ role: 'admin' }) }
-      : { ok: true, json: async () => [] });
+      ? jsonResponse({ role: 'admin' })
+      : jsonResponse([]));
     renderAdmin();
 
     expect(await screen.findByRole('heading', { name: /обращения/i })).toBeInTheDocument();
