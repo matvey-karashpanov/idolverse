@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
@@ -23,7 +23,12 @@ function renderAdmin() {
 describe('AdminPage access', () => {
   beforeEach(() => {
     localStorage.clear();
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => String(input) === '/api/auth/me'
+      ? { ok: true, json: async () => ({ role: 'user' }) }
+      : { ok: true, json: async () => [] }));
   });
+
+  afterEach(() => vi.unstubAllGlobals());
 
   it('does not show the admin workspace to an unauthenticated visitor', () => {
     renderAdmin();
@@ -32,11 +37,13 @@ describe('AdminPage access', () => {
     expect(screen.queryByText(/рабочее пространство/i)).not.toBeInTheDocument();
   });
 
-  it('shows the admin workspace for an administrator session', () => {
-    localStorage.setItem('idolverse-current-role', 'admin');
+  it('shows the admin workspace for an administrator session', async () => {
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => String(input) === '/api/auth/me'
+      ? { ok: true, json: async () => ({ role: 'admin' }) }
+      : { ok: true, json: async () => [] });
     renderAdmin();
 
-    expect(screen.getByRole('heading', { name: /обращения/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /обращения/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^артисты$/i })).toBeInTheDocument();
   });
 });

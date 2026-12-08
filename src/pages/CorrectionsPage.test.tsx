@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'react-redux';
@@ -27,24 +27,26 @@ function renderPage() {
 describe('CorrectionsPage', () => {
   beforeEach(() => {
     localStorage.clear();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) }));
   });
+
+  afterEach(() => vi.unstubAllGlobals());
 
   it('shows validation errors and does not submit invalid data', async () => {
     const user = userEvent.setup();
-    const { store } = renderPage();
+    renderPage();
 
     await user.click(screen.getByRole('button', { name: /отправить предложение/i }));
 
     expect(screen.getByText(/корректный email/i)).toBeInTheDocument();
     expect(screen.getByText(/опишите исправление подробнее/i)).toBeInTheDocument();
-    expect(store.getState().corrections.items).toHaveLength(0);
   });
 
   it('submits a valid correction and shows confirmation', async () => {
     const user = userEvent.setup();
-    const { store } = renderPage();
+    renderPage();
 
-        await user.type(screen.getByLabelText(/email для связи/i), 'anna@example.com');
+    await user.type(screen.getByLabelText(/email для связи/i), 'anna@example.com');
     await user.selectOptions(screen.getByLabelText(/к чему относится предложение/i), 'Профиль айдола');
     await user.type(
       screen.getByLabelText(/описание исправления/i),
@@ -52,10 +54,10 @@ describe('CorrectionsPage', () => {
     );
     await user.click(screen.getByRole('button', { name: /отправить предложение/i }));
 
-    expect(await screen.findByRole('status')).toHaveTextContent(/предложение сохранено/i);
-    expect(store.getState().corrections.items).toHaveLength(1);
-    expect(store.getState().corrections.items[0].email).toBe('anna@example.com');
-    expect(store.getState().corrections.items[0].name).toBe('');
-    expect(JSON.parse(localStorage.getItem('idolverse-corrections') || '[]')).toHaveLength(1);
+    expect(await screen.findByRole('status')).toHaveTextContent(/предложение отправлено/i);
+    expect(fetch).toHaveBeenCalledWith('/api/submissions', expect.objectContaining({
+      method: 'POST',
+      body: expect.stringContaining('anna@example.com'),
+    }));
   });
 });

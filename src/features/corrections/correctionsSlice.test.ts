@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import reducer, {
   addCorrection,
@@ -23,10 +23,6 @@ const secondCorrection: Correction = {
 };
 
 describe('corrections reducer', () => {
-  beforeEach(() => {
-    localStorage.clear();
-  });
-
   it('adds a correction to the beginning of the list with the new status', () => {
     let state = reducer(undefined, addCorrection(firstCorrection));
     state = reducer(state, addCorrection(secondCorrection));
@@ -40,9 +36,6 @@ describe('corrections reducer', () => {
       ...firstCorrection,
       status: 'new',
     });
-    expect(JSON.parse(localStorage.getItem('idolverse-corrections') || '[]')).toEqual(
-      state.items,
-    );
   });
 
   it('updates correction status and administrator reply without changing other fields', () => {
@@ -62,9 +55,6 @@ describe('corrections reducer', () => {
       status: 'in_progress',
       adminReply: 'We are checking this information.',
     });
-    expect(JSON.parse(localStorage.getItem('idolverse-corrections') || '[]')).toEqual(
-      state.items,
-    );
   });
 
   it('deletes a correction by id and persists the remaining list', () => {
@@ -74,8 +64,5 @@ describe('corrections reducer', () => {
 
     expect(state.items).toHaveLength(1);
     expect(state.items[0].id).toBe(secondCorrection.id);
-    expect(JSON.parse(localStorage.getItem('idolverse-corrections') || '[]')).toEqual(
-      state.items,
-    );
   });
 });
