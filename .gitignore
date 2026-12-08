@@ -2,4 +2,6 @@ node_modules
 dist
 coverage
 *.local
+server/.env
+server/.env.local
 .DS_Store

@@ -13,6 +13,8 @@ import { HomePage } from './pages/HomePage';
 import { IdolDetailPage } from './pages/IdolDetailPage';
 import { IdolsPage } from './pages/IdolsPage';
 import { NewsPage } from './pages/NewsPage';
+import { FavoritesPage } from './pages/FavoritesPage';
+import { AgenciesPage, AgencyDetailPage } from './pages/AgenciesPage';
 
 
 function ScrollToTop() {
@@ -76,9 +78,12 @@ function AppRoutes() {
         <Route path="/idols" element={<IdolsPage />} />
         <Route path="/groups" element={<GroupsPage />} />
         <Route path="/groups/:id" element={<GroupDetailPage />} />
+        <Route path="/agencies" element={<AgenciesPage />} />
+        <Route path="/agencies/:id" element={<AgencyDetailPage />} />
         <Route path="/idols/:id" element={<IdolDetailPage />} />
         <Route path="/news" element={<NewsPage />} />
         <Route path="/corrections" element={<CorrectionsPage />} />
+        <Route path="/favorites" element={<FavoritesPage />} />
         <Route
           path="*"
           element={

@@ -49,9 +49,9 @@ export const loadIdols = createAsyncThunk<
 >(
   'idols/load',
   async () => {
-    // Simulate an API request until the backend is available.
-    await new Promise((resolve) => window.setTimeout(resolve, 250));
-    return initialItems;
+    const response = await fetch('/api/idols');
+    if (!response.ok) throw new Error('Idol API request failed');
+    return (await response.json()) as Idol[];
   },
   {
     condition: (_, { getState }) => {

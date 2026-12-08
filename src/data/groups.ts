@@ -9,6 +9,9 @@ export interface MusicGroup {
   status: string;
   memberCount: number;
   members: string[];
+  youtubeUrl?: string;
+  instagramUrl?: string;
+  tiktokUrl?: string;
   discography: { year: string; title: string; releaseDate?: string; image?: string; description?: string; tracks?: string[]; memberIds?: string[] }[];
   milestones: { year: string; title: string }[];
   /** Main photo shown on the group profile page. */

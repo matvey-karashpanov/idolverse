@@ -4,6 +4,9 @@ export interface Idol {
   id: string; name: string; nativeName: string; direction: MusicDirection; group: string;
   role: string; birthday: string; country: string; agency: string; bio: string;
   debut: string; status: 'Активен' | 'Сольный артист'; photo?: string; catalogPhoto?: string; photoPositionX?: number; photoPositionY?: number; photoScale?: number; catalogPhotoPositionX?: number; catalogPhotoPositionY?: number; catalogPhotoScale?: number;
+  youtubeUrl?: string; instagramUrl?: string; tiktokUrl?: string;
+  memberships?: { groupId: string; role?: string; startDate?: string; endDate?: string }[];
+  agencyRelationships?: { agencyId: string; relationshipType: string; startDate?: string; endDate?: string }[];
 }
 
 export const mockIdols: Idol[] = [
@@ -28,7 +31,7 @@ export const mockIdols: Idol[] = [
   { id: 'yeonjun', name: 'Yeonjun', nativeName: '연준', direction: 'K-POP', group: 'TXT', role: 'Рэпер, танцор, вокалист', birthday: '13 сентября 1999', country: 'Южная Корея', agency: 'BIGHIT MUSIC', bio: 'Участник TOMORROW X TOGETHER.', debut: '2019', status: 'Активен' }
 ];
 
-export interface NewsItem { id: string; title: string; category: string; date: string; summary: string; image?: string; imagePositionX?: number; imagePositionY?: number; imageScale?: number; gallery?: string[]; sourceUrl?: string; groupIds?: string[]; idolIds?: string[]; }
+export interface NewsItem { id: string; title: string; category: string; date: string; summary: string; image?: string; imagePositionX?: number; imagePositionY?: number; imageScale?: number; gallery?: string[]; sourceUrl?: string; groupIds?: string[]; idolIds?: string[]; agencyIds?: string[]; }
 export const mockNews: NewsItem[] = [
   { id: 'n14', title: 'Woozi поблагодарил поклонников после фестиваля Nakdong River Peace Festival', category: 'Новости айдолов', date: '18 октября', summary: 'Woozi поделился впечатлениями после завершения Nakdong River Peace Festival и поблагодарил CARAT за поддержку. Он рассказал, что поддержка поклонников помогала ему до самого конца, и отметил, что для него было честью внести свой вклад в демонстрацию силы армии в составе армейской творческой команды. Woozi также призвал поддерживать военнослужащих, которые незаметно для окружающих продолжают защищать страну, и поблагодарил всех участников фестиваля за их труд.', image: assetUrl('/images/hoshi-nakdong-river-festival.jpg'), sourceUrl: 'https://weverse.io/seventeen/profile/94e55c65b1e7174c862dd90375f16e30', groupIds: ['seventeen'], idolIds: ['woozi'] },
   { id: 'n15', title: 'Хоши поделился тёплым посланием в честь Международного дня тигра', category: 'Новости айдолов', date: '29 июля', summary: 'В честь Международного дня тигра Хоши опубликовал послание о том, как один и тот же человек может иметь совершенно разное значение для разных людей. Артист написал, что даже если для кого-то человек — лишь тот, кто проходит мимо, для другого он может быть целым миром и значить всё. В завершение Хоши добавил изображение тигра и своё фирменное выражение «Horanghae».', image: assetUrl('/images/hoshi-international-tiger-day.jpg'), sourceUrl: 'https://weverse.io/seventeen/profile/38259d6084565f008c7ebca19db8f98e', groupIds: ['seventeen'], idolIds: ['hoshi'] },

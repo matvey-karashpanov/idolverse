@@ -1,23 +1,31 @@
 import { getPhotoCropStyle } from '../utils/photoCrop';
-import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Globe2, CalendarDays, Building2, Users, Music2, Youtube, Instagram } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowRight, Globe2, CalendarDays, Building2, Users, Music2 } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
-import { getGroups, getNews } from '../utils/contentStorage';
+import { fetchGroups, fetchNews, getGroups, getNews } from '../utils/contentStorage';
 import { useAppSelector } from '../app/hooks';
 import { RelatedNewsCarousel } from '../components/RelatedNewsCarousel';
 import { ImageLightbox } from '../components/ImageLightbox';
+import { FavoriteToggle } from '../components/FavoriteToggle';
+import { AgencyNameLinks } from '../components/AgencyNameLinks';
+import { OfficialLinks } from '../components/OfficialLinks';
 
 export function GroupDetailPage() {
   const { id } = useParams();
   const idols = useAppSelector((state) => state.idols.items);
-  const groups = getGroups();
-  const news = getNews();
+  const [groups, setGroups] = useState(getGroups);
+  const [news, setNews] = useState(getNews);
   const group = groups.find(item => item.id === id);
   const gallery = useRef<HTMLDivElement>(null);
   const groupPhotoRef = useRef<HTMLImageElement>(null);
   const groupVisualRef = useRef<HTMLDivElement>(null);
   const [selectedAlbum, setSelectedAlbum] = useState<{year:string;title:string;releaseDate?:string;image?:string;description?:string;tracks?:string[]}|null>(null);
   const [selectedPhoto, setSelectedPhoto] = useState<{ src: string; alt: string } | null>(null);
+
+  useEffect(() => {
+    void fetchGroups().then(setGroups).catch(() => undefined);
+    void fetchNews().then(setNews).catch(() => undefined);
+  }, []);
 
   // Compute the displayed image dimensions from its intrinsic aspect ratio.
   // The decorative rail lives in the same flex row and therefore always has
@@ -64,13 +72,13 @@ export function GroupDetailPage() {
         <div className="group-logo-rail" aria-label={`${group.name} — логотип группы`}>{Array.from({length:8},(_,index)=><span key={index}>{group.name}</span>)}</div>
       </div>
       <div className="group-profile-info">
-        <div className="group-profile-heading"><span className="tag">{group.direction}</span><h1>{group.name}</h1><p>Музыкальная группа</p>
-          <div className="social-placeholder" aria-label="Социальные сети"><span><Youtube size={22}/></span><span><Instagram size={22}/></span><span className="tiktok-mark">♪</span></div>
+        <div className="group-profile-heading"><span className="tag">{group.direction}</span><h1>{group.name}</h1><FavoriteToggle type="group" id={group.id} label={group.name} /><p>Музыкальная группа</p>
+          <OfficialLinks youtube={group.youtubeUrl} instagram={group.instagramUrl} tiktok={group.tiktokUrl}/>
         </div>
         <div className="group-profile-facts">
         <div><Globe2/><span>Страна</span><strong>{group.country}</strong></div>
         <div><CalendarDays/><span>Дата дебюта</span><strong>{group.debut}</strong></div>
-        <div><Building2/><span>Агентство</span><strong>{group.agency}</strong></div>
+        <div><Building2/><span>Агентство</span><strong><AgencyNameLinks name={group.agency}/></strong></div>
         <div><Users/><span>Участники</span><strong>{group.memberCount}</strong></div>
         <div><Music2/><span>Статус</span><strong>{group.status}</strong></div>
         </div>
@@ -96,9 +104,9 @@ export function GroupDetailPage() {
       </div>
     </section>
 
+    <RelatedNewsCarousel items={relatedNews}/>
     <GroupStrip title="Дискография" items={group.discography} onAlbumClick={setSelectedAlbum}/>
     {selectedAlbum && <AlbumModal album={selectedAlbum} onClose={() => setSelectedAlbum(null)}/>}
-    <RelatedNewsCarousel items={relatedNews}/>
 
     <section className="profile-section">
       <div className="profile-section-heading"><h2>Фотографии</h2></div>
@@ -112,10 +120,25 @@ export function GroupDetailPage() {
 
 type AlbumItem = { year: string; title: string; releaseDate?: string; image?: string; description?: string; tracks?: string[] };
 
+function releaseOrder(item: AlbumItem) {
+  const value = item.releaseDate || item.year || '';
+  const date = value.match(/^(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})/);
+  if (date) return Date.UTC(Number(date[1]), Number(date[2]) - 1, Number(date[3]));
+  const year = value.match(/\d{4}/)?.[0];
+  return year ? Date.UTC(Number(year), 0, 1) : 0;
+}
+
 function GroupStrip({title,items,onAlbumClick}:{title:string;items:AlbumItem[];onAlbumClick?:(album:AlbumItem)=>void}) {
   const track = useRef<HTMLDivElement>(null);
-  const sortedItems = [...items].sort((a,b) => (b.releaseDate ?? b.year).localeCompare(a.releaseDate ?? a.year));
+  const sortedItems = [...items].sort((a,b) => releaseOrder(b)-releaseOrder(a));
   const isDiscography = title === 'Дискография';
+  useLayoutEffect(() => {
+    if (!isDiscography) return;
+    const frame = window.requestAnimationFrame(() => {
+      track.current?.scrollTo({ left: 0, behavior: 'instant' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [items, isDiscography]);
   return <section className="profile-section">
     <div className="profile-section-heading"><h2>{title}</h2></div>
     <div className="profile-carousel">

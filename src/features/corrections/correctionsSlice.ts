@@ -1,6 +1,5 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
-import { readStorage, writeStorage } from '../../utils/storage';
 
 export type CorrectionStatus = 'new' | 'in_progress' | 'resolved';
 
@@ -19,22 +18,22 @@ interface CorrectionsState {
   items: Correction[];
 }
 
-const STORAGE_KEY = 'idolverse-corrections';
-
 const initialState: CorrectionsState = {
-  items: readStorage<Correction[]>(STORAGE_KEY, []),
+  items: [],
 };
 
 const correctionsSlice = createSlice({
   name: 'corrections',
   initialState,
   reducers: {
+    setCorrections(state, action: PayloadAction<Correction[]>) {
+      state.items = action.payload;
+    },
     addCorrection(state, action: PayloadAction<Correction>) {
       state.items.unshift({
         ...action.payload,
         status: 'new',
       });
-      writeStorage(STORAGE_KEY, state.items);
     },
 
     updateCorrection(
@@ -59,17 +58,15 @@ const correctionsSlice = createSlice({
         correction.adminReply = action.payload.adminReply;
       }
 
-      writeStorage(STORAGE_KEY, state.items);
     },
 
     deleteCorrection(state, action: PayloadAction<string>) {
       state.items = state.items.filter((item) => item.id !== action.payload);
-      writeStorage(STORAGE_KEY, state.items);
     },
   },
 });
 
-export const { addCorrection, updateCorrection, deleteCorrection } =
+export const { setCorrections, addCorrection, updateCorrection, deleteCorrection } =
   correctionsSlice.actions;
 
 export default correctionsSlice.reducer;

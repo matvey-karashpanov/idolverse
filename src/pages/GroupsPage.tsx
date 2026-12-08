@@ -1,15 +1,15 @@
 import { getPhotoCropStyle } from '../utils/photoCrop';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Search, Users, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { SectionTitle } from '../components/SectionTitle';
-import { getGroups } from '../utils/contentStorage';
+import { fetchGroups, getGroups } from '../utils/contentStorage';
 
 const directions = ['Все', 'K-POP', 'C-POP', 'J-POP'] as const;
 
 export function GroupsPage() {
   const [query, setQuery] = useState('');
-  const [groups] = useState(getGroups);
+  const [groups, setGroups] = useState(getGroups);
   const [direction, setDirection] = useState<(typeof directions)[number]>('Все');
   const filteredGroups = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase();
@@ -19,6 +19,10 @@ export function GroupsPage() {
       return matchesDirection && (!normalized || searchable.includes(normalized));
     });
   }, [groups, query, direction]);
+
+  useEffect(() => {
+    void fetchGroups().then(setGroups).catch(() => undefined);
+  }, []);
 
   const resetFilters = () => { setQuery(''); setDirection('Все'); };
 

@@ -2,7 +2,7 @@ import type { Idol, NewsItem } from '../data/mockData';
 import type { MusicGroup } from '../data/groups';
 
 export type EntityStatus = 'active' | 'inactive' | 'archived';
-export type CreditRole = 'performer' | 'author' | 'composer' | 'producer' | 'arranger' | 'other';
+export type CreditRole = 'performer' | 'collaborator' | 'featured' | 'author' | 'composer' | 'producer' | 'arranger' | 'other';
 
 export interface Agency { id: string; name: string; country?: string; website?: string; description?: string; }
 export interface IdolRecord extends Omit<Idol, 'group' | 'agency' | 'status'> { status: EntityStatus | Idol['status']; }

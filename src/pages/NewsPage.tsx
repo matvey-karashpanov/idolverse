@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ArrowUpRight, Newspaper, ExternalLink, Search, ArrowRight } from 'lucide-react';
 import { useAppSelector } from '../app/hooks';
-import { getGroups, getNews } from '../utils/contentStorage';
+import { fetchGroups, fetchNews, getGroups, getNews } from '../utils/contentStorage';
 import { SectionTitle } from '../components/SectionTitle';
 import { useLocation } from 'react-router-dom';
 
@@ -11,8 +11,8 @@ export function NewsPage() {
   const location = useLocation();
   const idols = useAppSelector((state) => state.idols.items);
   const [query, setQuery] = useState('');
-  const [news] = useState(getNews);
-  const [groups] = useState(getGroups);
+  const [news, setNews] = useState(getNews);
+  const [groups, setGroups] = useState(getGroups);
   const [direction, setDirection] = useState<(typeof directions)[number]>('Все');
   const filteredNews = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase();
@@ -27,6 +27,11 @@ export function NewsPage() {
     });
   }, [news, groups, idols, query, direction]);
   const resetFilters = () => { setQuery(''); setDirection('Все'); };
+
+  useEffect(() => {
+    void fetchNews().then(setNews).catch(() => undefined);
+    void fetchGroups().then(setGroups).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     const targetId = location.hash.slice(1);

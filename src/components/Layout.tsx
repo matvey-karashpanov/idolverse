@@ -1,9 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, Menu, UserRound, X } from 'lucide-react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-
-const ADMIN_EMAIL = 'admin@idolverse.com';
-const ADMIN_PASSWORD = 'Admin123!';
+import { NotificationsBell } from './NotificationsBell';
 
 export function Layout() {
   const navigate = useNavigate();
@@ -13,19 +11,13 @@ export function Layout() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
+  const [registerMode, setRegisterMode] = useState(false);
+  const [displayName, setDisplayName] = useState('');
 
   useEffect(() => {
-    const isAdmin = localStorage.getItem('idolverse-current-role') === 'admin';
-
-    if (isAdmin) {
-      navigate('/admin', { replace: true });
-      return;
-    }
-
-    // Remove legacy visitor accounts from earlier MVP iterations.
-    localStorage.removeItem('idolverse-current-user');
-    localStorage.removeItem('idolverse-current-role');
-    localStorage.removeItem('idolverse-accounts');
+    void fetch('/api/auth/me')
+      .then(async (response) => { if (!response.ok) return; const user=await response.json(); if (user.role==='admin') navigate('/admin', { replace: true }); })
+      .catch(() => undefined);
   }, [navigate]);
 
   const closeMenu = () => setMenuOpen(false);
@@ -35,26 +27,34 @@ export function Layout() {
     setAuthError('');
     setEmail('');
     setPassword('');
+    setRegisterMode(false);
   };
 
-  const submitAdminLogin = (event: FormEvent<HTMLFormElement>) => {
+  const submitAdminLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-
-    const isValidAdmin =
-      email.trim().toLowerCase() === ADMIN_EMAIL && password === ADMIN_PASSWORD;
-
-    if (!isValidAdmin) {
-      setAuthError('Неверная почта или пароль. Вход доступен только администратору.');
+    setAuthError('');
+    let destinationRole = '';
+    try {
+      const response = await fetch(registerMode ? '/api/auth/register' : '/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, displayName }),
+      });
+      if (!response.ok) {
+        const result=await response.json().catch(()=>({})); setAuthError(result.error || 'Не удалось войти. Проверьте данные.');
+        return;
+      }
+      const user=await response.json(); destinationRole=user.role;
+    } catch {
+      setAuthError('Не удалось связаться с сервером. Проверьте, что API запущен.');
       return;
     }
 
-    localStorage.setItem('idolverse-current-user', 'Администратор');
-    localStorage.setItem('idolverse-current-role', 'admin');
-    setAuthError('');
     setAuthOpen(false);
     setEmail('');
     setPassword('');
-    navigate('/admin', { replace: true });
+    window.dispatchEvent(new Event('idolverse-auth-changed'));
+    navigate(destinationRole==='admin' ? '/admin' : '/favorites', { replace: true });
   };
 
   return (
@@ -78,16 +78,19 @@ export function Layout() {
           <NavLink to="/" end onClick={closeMenu}>Главная</NavLink>
           <NavLink to="/idols" onClick={closeMenu}>Айдолы</NavLink>
           <NavLink to="/groups" onClick={closeMenu}>Группы</NavLink>
+          <NavLink to="/agencies" onClick={closeMenu}>Компании</NavLink>
           <NavLink to="/news" onClick={closeMenu}>Новости</NavLink>
           <NavLink to="/corrections" onClick={closeMenu}>Обратная связь</NavLink>
+          <NavLink to="/favorites" onClick={closeMenu}>Избранное</NavLink>
         </nav>
 
         <div className="header-account">
+          <NotificationsBell />
           <button
             className="header-account-button"
             onClick={openAdminLogin}
-            aria-label="Вход администратора"
-            title="Вход администратора"
+            aria-label="Вход или регистрация"
+            title="Вход или регистрация"
             type="button"
           >
             <UserRound size={19} />
@@ -131,9 +134,10 @@ export function Layout() {
               <UserRound size={23} />
             </div>
             <span className="auth-eyebrow">WELCOME TO IDOLVERSE</span>
-            <h2 id="auth-title">Вход администратора</h2>
+            <h2 id="auth-title">{registerMode ? 'Создать аккаунт' : 'Войти в IDOLVERSE'}</h2>
 
             <form className="auth-form" onSubmit={submitAdminLogin}>
+              {registerMode && <label>Имя<input value={displayName} onChange={(event)=>setDisplayName(event.target.value)} required maxLength={80} autoComplete="name"/></label>}
               <label>
                 Электронная почта
                 <input
@@ -155,7 +159,7 @@ export function Layout() {
                     onChange={(event) => setPassword(event.target.value)}
                     placeholder="Введите пароль"
                     required
-                    minLength={6}
+                    minLength={registerMode ? 12 : 1}
                     autoComplete="current-password"
                   />
                   <button
@@ -171,9 +175,10 @@ export function Layout() {
               {authError && <p className="auth-message" role="alert">{authError}</p>}
 
               <button className="auth-submit" type="submit">
-                Войти в кабинет
+                {registerMode ? 'Создать аккаунт' : 'Войти'}
               </button>
             </form>
+            <p className="auth-switch">{registerMode ? 'Уже есть аккаунт?' : 'Впервые на сайте?'} <button type="button" onClick={()=>{setRegisterMode(!registerMode);setAuthError('');}}> {registerMode ? 'Войти' : 'Создать аккаунт'}</button></p>
 
           </section>
         </div>

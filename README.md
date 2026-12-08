@@ -54,6 +54,14 @@ npm ci
 
 ### 4. Запустите локальный сервер
 
+Чтобы каталог артистов загружался из локальной базы, откройте два терминала в папке проекта. В первом запустите API:
+
+```bash
+npm run api:dev
+```
+
+Во втором запустите интерфейс:
+
 ```bash
 npm run dev
 ```
@@ -90,6 +98,26 @@ npm run preview
 
 Vite выведет адрес preview-сервера в терминале.
 
+## Локальная PostgreSQL
+
+Установите и запустите Docker Desktop. В PowerShell из папки проекта создайте локальную базу:
+
+```powershell
+docker run --name idolverse-db -e POSTGRES_USER=idolverse -e POSTGRES_PASSWORD=local_dev_password -e POSTGRES_DB=idolverse -p 5434:5432 -v idolverse-db-data:/var/lib/postgresql -d postgres:18
+Copy-Item server/.env.example server/.env.local
+Get-Content database/migrations/001_initial_schema.sql -Raw | docker exec -i idolverse-db psql -U idolverse -d idolverse
+Get-Content database/migrations/002_news_display_date.sql -Raw | docker exec -i idolverse-db psql -U idolverse -d idolverse
+Get-Content database/migrations/003_idol_catalog_photo.sql -Raw | docker exec -i idolverse-db psql -U idolverse -d idolverse
+Get-Content database/migrations/004_admin_image_crops.sql -Raw | docker exec -i idolverse-db psql -U idolverse -d idolverse
+Get-Content database/migrations/005_agency_archiving.sql -Raw | docker exec -i idolverse-db psql -U idolverse -d idolverse
+Get-Content database/migrations/006_submission_target_label.sql -Raw | docker exec -i idolverse-db psql -U idolverse -d idolverse
+npm run db:seed
+```
+
+Если контейнер уже создан и остановлен, запустите его командой `docker start idolverse-db`. Демонстрационные данные можно безопасно добавлять повторно командой `npm run db:seed`; существующие записи она не удаляет.
+
+Для входа администратора укажите `ADMIN_EMAIL` в `server/.env.local`, затем создайте хеш пароля командой `node server/hash-password.js` и поместите его в `ADMIN_PASSWORD_HASH`. Сам пароль в конфигурацию и Git не записывайте.
+
 
 ## Структура проекта
 
@@ -107,7 +135,7 @@ public/         # статические файлы
 
 ## Данные и ограничения MVP
 
-На этапе frontend MVP приложение использует демонстрационные данные и `localStorage`. Изменения сохраняются в браузере текущего пользователя и не синхронизируются между устройствами или разными пользователями.
+Локальная схема PostgreSQL и демонстрационный импорт находятся в `database/` и `server/seed.js`. Сейчас API читает каталог артистов из базы; прочие экраны и административные изменения ещё используют frontend-данные и `localStorage`. Локальная база не является общей для пользователей и не развернута в Yandex Cloud.
 
 Вход в административную панель демонстрационный. Это не серверная авторизация и не предназначено для защиты реальных пользовательских данных. Подключение собственного backend и постоянной базы данных относится к следующему этапу разработки.
 
@@ -115,4 +143,4 @@ public/         # статические файлы
 
 Проект публикуется на GitHub Pages с помощью GitHub Actions. После отправки изменений в основную ветку workflow устанавливает зависимости, запускает тесты, собирает приложение и выполняет публикацию.
 
-Для локальной разработки файл `.env` не требуется.
+Для локального API используется `server/.env.local`. Этот файл хранит настройки подключения и не должен добавляться в Git.

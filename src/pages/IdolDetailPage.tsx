@@ -1,31 +1,46 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, CalendarDays, Globe2, Building2, Users, Youtube, Instagram, Music2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarDays, Globe2, Building2, Users, Music2 } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { useAppSelector } from '../app/hooks';
-import { getNews, getGroups } from '../utils/contentStorage';
+import { fetchNews, getNews, getGroups } from '../utils/contentStorage';
 
 import { RelatedNewsCarousel } from '../components/RelatedNewsCarousel';
 import { ImageLightbox } from '../components/ImageLightbox';
 import { assetUrl } from '../utils/assetUrl';
 import { getPhotoCropStyle } from '../utils/photoCrop';
+import { FavoriteToggle } from '../components/FavoriteToggle';
+import { AgencyNameLinks } from '../components/AgencyNameLinks';
+import { OfficialLinks } from '../components/OfficialLinks';
 
 type IdolAlbum = { year: string; title: string; releaseDate?: string; image?: string; description?: string; tracks?: string[]; memberIds?: string[] };
+type CatalogAlbum = { id: string; title: string; year?: string; releaseDate?: string; coverImage?: string; description?: string; groupIds?: string[]; idolIds?: string[] };
 
 export function IdolDetailPage() {
   const { id } = useParams();
-  const news = getNews();
+  const [news, setNews] = useState(getNews);
   const groups = getGroups();
   const idol = useAppSelector((state) => state.idols.items.find((item) => item.id === id));
 
   const [selectedAlbum, setSelectedAlbum] = useState<IdolAlbum|null>(null);
   const [selectedPhoto, setSelectedPhoto] = useState<{ src: string; alt: string } | null>(null);
-  const artistGroup = groups.find(group => group.name.toLowerCase() === idol?.group.toLowerCase());
-  const albumItems: IdolAlbum[] = artistGroup
-    ? artistGroup.discography
-        .filter(album => !album.memberIds || album.memberIds.includes(idol?.id ?? ''))
-        .sort((a,b) => (b.releaseDate ?? b.year).localeCompare(a.releaseDate ?? a.year))
-    : [];
-  const relatedNews = news.filter(item => item.idolIds?.includes(idol?.id ?? ''));
+  const [catalogAlbums, setCatalogAlbums] = useState<CatalogAlbum[]>([]);
+  useEffect(() => { void fetchNews().then(setNews).catch(() => undefined); }, []);
+  useEffect(() => { void fetch('/api/albums').then(response => response.ok ? response.json() : []).then(setCatalogAlbums).catch(() => undefined); }, []);
+  const artistGroups = groups.filter(group => (idol?.group ?? '').split(',').some(name => name.trim().toLowerCase() === group.name.toLowerCase()));
+  const groupAlbumItems: IdolAlbum[] = artistGroups.flatMap(group => group.discography
+    .filter(album => !album.memberIds || album.memberIds.includes(idol?.id ?? '')));
+  const catalogAlbumItems: IdolAlbum[] = catalogAlbums
+    .filter(album => album.idolIds?.includes(idol?.id ?? '') ||
+      (Boolean(album.groupIds?.some(groupId => artistGroups.some(group => group.id === groupId))) && !(album.idolIds?.length)))
+    .map(album => ({title:album.title,year:album.year||album.releaseDate?.slice(0,4)||'',releaseDate:album.releaseDate,image:album.coverImage,description:album.description}));
+  const albumItems: IdolAlbum[] = [...new Map([...groupAlbumItems,...catalogAlbumItems].map(album=>[album.title.toLocaleLowerCase(),album])).values()]
+    .sort((a,b) => (b.releaseDate ?? b.year).replace(/\./g,'-').localeCompare((a.releaseDate ?? a.year).replace(/\./g,'-')));
+  const relatedGroupIds = new Set(artistGroups.filter(group =>
+    (idol?.memberships ?? []).some(membership => membership.groupId === group.id) ||
+    group.members.some(member => member.toLocaleLowerCase() === idol?.name.toLocaleLowerCase()),
+  ).map(group => group.id));
+  const relatedNews = news.filter(item => item.idolIds?.includes(idol?.id ?? '') ||
+    item.groupIds?.some(groupId => relatedGroupIds.has(groupId)));
 
   if (!idol) {
     return <div className="page"><div className="state-panel"><h2>Артист не найден</h2><p>Возможно, профиль был удалён или ссылка устарела.</p><Link className="button primary" to="/idols">Вернуться в каталог</Link></div></div>;
@@ -41,14 +56,15 @@ export function IdolDetailPage() {
         </div>
         <div className="profile-heading">
           <h1>{idol.name}</h1>
+          <FavoriteToggle type="idol" id={idol.id} label={idol.name} />
           <p className="native-name">{idol.nativeName}</p>
-          <div className="social-placeholder" aria-label="Социальные сети"><span><Youtube size={22}/></span><span><Instagram size={22}/></span><span className="tiktok-mark">♪</span></div>
+          <OfficialLinks youtube={idol.youtubeUrl} instagram={idol.instagramUrl} tiktok={idol.tiktokUrl}/>
         </div>
         <div className="profile-facts">
           <div><CalendarDays/><span>Дата рождения</span><strong>{idol.birthday}</strong></div>
           <div><Globe2/><span>Место рождения</span><strong>{idol.country}</strong></div>
-          <div><Building2/><span>Агентство</span><strong>{idol.agency}</strong></div>
-          <div><Users/><span>Группа</span><strong>{idol.group}</strong></div>
+          <div><Building2/><span>Агентство</span><strong><AgencyNameLinks name={idol.agency}/></strong></div>
+          <div><Users/><span>Группа</span><strong>{artistGroups.length ? artistGroups.map(group=><Link key={group.id} to={`/groups/${group.id}`}>{group.name}</Link>) : 'Сольный проект'}</strong></div>
           <div><Music2/><span>Позиция</span><strong>{idol.role}</strong></div>
         </div>
       </section>
