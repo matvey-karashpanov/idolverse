@@ -5,7 +5,7 @@ import { useAppDispatch, useAppSelector } from '../app/hooks';
 import { updateCorrection, deleteCorrection, setCorrections, type Correction, type CorrectionStatus } from '../features/corrections/correctionsSlice';
 import { updateIdol } from '../features/idols/idolsSlice';
 import type { Idol } from '../data/mockData';
-import { fetchGroups, getGroups, saveGroups, getNews, saveNews } from '../utils/contentStorage';
+import { fetchGroups, fetchNews } from '../utils/contentStorage';
 import type { MusicGroup } from '../data/groups';
 import type { NewsItem } from '../data/mockData';
 import type { Album, CreditRole } from '../domain/catalog';
@@ -82,8 +82,8 @@ export function AdminPage() {
   const [idolMemberships,setIdolMemberships] = useState<MembershipDraft[]>([]);
   const [idolAgencyRelations,setIdolAgencyRelations] = useState<IdolAgencyDraft[]>([]);
   const [notice,setNotice] = useState('');
-  const [groups, setGroups] = useState<MusicGroup[]>(getGroups);
-  const [news, setNews] = useState<NewsItem[]>(getNews);
+  const [groups, setGroups] = useState<MusicGroup[]>([]);
+  const [news, setNews] = useState<NewsItem[]>([]);
   const [agencies, setAgencies] = useState<AdminAgency[]>([]);
   const [albums, setAlbums] = useState<AdminAlbum[]>([]);
   const [newIdol, setNewIdol] = useState(false);
@@ -103,6 +103,7 @@ export function AdminPage() {
   useEffect(() => {
     if (!authorized) return;
     void fetchGroups().then(setGroups).catch(() => undefined);
+    void fetchNews().then(setNews).catch(() => setNotice('Не удалось загрузить новости из базы данных.'));
     void fetch('/api/admin/agencies').then((r) => r.ok ? r.json() : []).then(setAgencies).catch(() => undefined);
     void fetch('/api/albums').then((r) => r.ok ? r.json() : []).then(setAlbums).catch(() => undefined);
   }, [authorized]);
@@ -219,8 +220,8 @@ export function AdminPage() {
             <div className="admin-photo-preview idol-admin-preview"><img src={editingIdol.catalogPhoto || editingIdol.photo || ''} alt="Предпросмотр фотографии карточки каталога" style={{...getPhotoCropStyle(editingIdol.catalogPhotoPositionX??editingIdol.photoPositionX??50,editingIdol.catalogPhotoPositionY??editingIdol.photoPositionY??35,editingIdol.catalogPhotoScale??1.25),objectFit:'cover'}}/></div>
             <label className="wide">Биография<textarea rows={5} value={editingIdol.bio} onChange={e=>setEditingIdol({...editingIdol,bio:e.target.value})}/></label></div><div className="admin-form-actions"><button type="button" className="button secondary" onClick={()=>{setEditingIdol(null);setNewIdol(false);}}>Отмена</button><button className="button primary" type="submit"><Check size={16}/>{newIdol?'Добавить артиста':'Сохранить изменения'}</button></div></form> : <div className="admin-artist-grid">{filteredIdols.map(item=><article className="admin-artist-card" key={item.id}><div className="admin-artist-photo">{item.photo?<img onLoad={(event) => event.currentTarget.classList.add("is-loaded")} onError={(event) => event.currentTarget.classList.add("is-error")} loading="lazy" decoding="async" src={item.photo} alt=""/>:<Users size={22}/>}</div><div className="admin-artist-copy"><strong>{item.name}</strong><span>{item.group} · {item.direction}</span></div><button className="admin-edit-button" onClick={()=>{setEditingIdol({...item,birthday:toDateField(item.birthday)});setIdolMemberships(item.memberships?.map(entry=>({groupId:entry.groupId,role:entry.role??'',startDate:entry.startDate??'',endDate:entry.endDate??''}))??[]);setIdolAgencyRelations(item.agencyRelationships?.map(entry=>({agencyId:entry.agencyId,relationshipType:entry.relationshipType,startDate:entry.startDate??'',endDate:entry.endDate??''}))??[]);setNewIdol(false);setNotice('');}}><FilePenLine size={15}/>Изменить</button><button className="admin-delete-action" onClick={()=>void deleteIdol(item)} aria-label={`Удалить ${item.name}`}><Trash2 size={15}/></button></article>)}</div>}
         </section>}
-        {section==='groups' && <ContentManager title="Группы" items={groups} agencies={agencies} idols={idols.map(({id,name})=>({id,name}))} groups={groups.map(({id,name})=>({id,name}))} onSave={async(items,changed,deletedId)=>{try{await persistAdminItem('groups',changed,deletedId);setGroups(items);saveGroups(items);setNotice('Изменения группы сохранены в базе данных.');}catch(error){setNotice(error instanceof Error?error.message:'Не удалось сохранить группу');throw error;}}} kind="groups" />}
-        {section==='news' && <ContentManager title="Новости" items={news} agencies={agencies} idols={idols.map(({id,name})=>({id,name}))} groups={groups.map(({id,name})=>({id,name}))} onSave={async(items,changed,deletedId)=>{try{await persistAdminItem('news',changed,deletedId);setNews(items);saveNews(items);setNotice('Изменения новости сохранены в базе данных.');}catch(error){setNotice(error instanceof Error?error.message:'Не удалось сохранить новость');throw error;}}} kind="news" />}
+        {section==='groups' && <ContentManager title="Группы" items={groups} agencies={agencies} idols={idols.map(({id,name})=>({id,name}))} groups={groups.map(({id,name})=>({id,name}))} onSave={async(items,changed,deletedId)=>{try{await persistAdminItem('groups',changed,deletedId);setGroups(items);setNotice('Изменения группы сохранены в базе данных.');}catch(error){setNotice(error instanceof Error?error.message:'Не удалось сохранить группу');throw error;}}} kind="groups" />}
+        {section==='news' && <ContentManager title="Новости" items={news} agencies={agencies} idols={idols.map(({id,name})=>({id,name}))} groups={groups.map(({id,name})=>({id,name}))} onSave={async(items,changed,deletedId)=>{try{await persistAdminItem('news',changed,deletedId);setNews(items);setNotice('Изменения новости сохранены в базе данных.');}catch(error){setNotice(error instanceof Error?error.message:'Не удалось сохранить новость');throw error;}}} kind="news" />}
         {section==='agencies' && <ReferenceManager entity="agencies" title="Компании" items={agencies} onSave={async(items,changed,deletedId)=>{try{await persistReferenceItem('agencies',changed,deletedId);setAgencies(items as AdminAgency[]);setNotice('Изменения компании сохранены в базе данных.');}catch(error){setNotice(error instanceof Error?error.message:'Не удалось сохранить компанию');throw error;}}} />}
         {section==='albums' && <ReferenceManager entity="albums" title="Альбомы" items={albums} groups={groups.map(({id,name})=>({id,name}))} idols={idols.map(({id,name})=>({id,name}))} onSave={async(items,changed,deletedId)=>{try{await persistReferenceItem('albums',changed,deletedId);setAlbums(items as AdminAlbum[]);setNotice('Изменения альбома сохранены в базе данных.');}catch(error){setNotice(error instanceof Error?error.message:'Не удалось сохранить альбом');throw error;}}} />}
       </div>

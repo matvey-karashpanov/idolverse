@@ -40,18 +40,26 @@ const routes = new Map([
       g.group_photo_position_x AS "groupPhotoPositionX", g.group_photo_position_y AS "groupPhotoPositionY",
       g.group_photo_scale AS "groupPhotoScale", g.group_card_photo_position_x AS "groupCardPhotoPositionX",
       g.group_card_photo_position_y AS "groupCardPhotoPositionY", g.group_card_photo_scale AS "groupCardPhotoScale",
+      COALESCE(g.member_names, (
+        SELECT jsonb_agg(i.name ORDER BY i.name)
+        FROM group_memberships gm JOIN idols i ON i.id = gm.idol_id
+        WHERE gm.group_id = g.id AND gm.end_date IS NULL AND i.deleted_at IS NULL
+      ), '[]'::jsonb) AS members,
+      COALESCE(jsonb_array_length(g.member_names), (
+        SELECT count(*)::int FROM group_memberships gm
+        WHERE gm.group_id = g.id AND gm.end_date IS NULL
+      )) AS "memberCount",
+      COALESCE(g.milestones, '[]'::jsonb) AS milestones,
+      COALESCE(g.group_gallery, '[]'::jsonb) AS "groupGallery",
       COALESCE((SELECT string_agg(DISTINCT a.name, ', ' ORDER BY a.name)
       FROM group_agencies ga JOIN agencies a ON a.id = ga.agency_id AND a.deleted_at IS NULL
         WHERE ga.group_id = g.id AND ga.end_date IS NULL), '') AS agency,
-      COALESCE((SELECT json_agg(i.name ORDER BY i.name)
-        FROM group_memberships gm JOIN idols i ON i.id = gm.idol_id
-        WHERE gm.group_id = g.id AND gm.end_date IS NULL AND i.deleted_at IS NULL), '[]'::json) AS members,
-      (SELECT count(*)::int FROM group_memberships gm WHERE gm.group_id = g.id AND gm.end_date IS NULL) AS "memberCount",
       COALESCE((SELECT json_agg(json_build_object(
         'year', COALESCE(a.release_year, to_char(a.release_date, 'YYYY'), ''),
         'title', a.title, 'releaseDate', to_char(a.release_date, 'YYYY-MM-DD'), 'image', a.cover_image_url,
         'description', a.description,
-        'tracks', COALESCE((SELECT json_agg(t.title ORDER BY t.track_number) FROM tracks t WHERE t.album_id = a.id), '[]'::json)
+        'tracks', COALESCE((SELECT json_agg(t.title ORDER BY t.track_number) FROM tracks t WHERE t.album_id = a.id), '[]'::json),
+        'memberIds', COALESCE((SELECT json_agg(ac.idol_id) FROM album_credits ac WHERE ac.album_id = a.id), '[]'::json)
       ) ORDER BY a.release_date NULLS LAST, a.title)
         FROM album_groups ag JOIN albums a ON a.id = ag.album_id
         WHERE ag.group_id = g.id AND a.deleted_at IS NULL), '[]'::json) AS discography
@@ -228,12 +236,16 @@ async function saveGroup(client, id, item) {
   const youtubeUrl=officialUrlOrNull(item.youtubeUrl,'YouTube');
   const instagramUrl=officialUrlOrNull(item.instagramUrl,'Instagram');
   const tiktokUrl=officialUrlOrNull(item.tiktokUrl,'TikTok');
+  const names = [...new Set((Array.isArray(item.members) ? item.members : []).map(textOrNull).filter(Boolean))];
+  const milestones = Array.isArray(item.milestones) ? item.milestones : [];
+  const groupGallery = Array.isArray(item.groupGallery) ? item.groupGallery.filter((photo) => typeof photo === 'string') : [];
   await client.query(`
     INSERT INTO music_groups (
       id, name, direction, country, debut, status, description, group_photo_url, youtube_url, instagram_url, tiktok_url,
       group_photo_position_x, group_photo_position_y, group_photo_scale, group_card_photo_url,
-      group_card_photo_position_x, group_card_photo_position_y, group_card_photo_scale, deleted_at
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,NULL)
+      group_card_photo_position_x, group_card_photo_position_y, group_card_photo_scale,
+      member_names, milestones, group_gallery, deleted_at
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::jsonb,$20::jsonb,$21::jsonb,NULL)
     ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, direction=EXCLUDED.direction,
       country=EXCLUDED.country, debut=EXCLUDED.debut, status=EXCLUDED.status,
       description=EXCLUDED.description, group_photo_url=EXCLUDED.group_photo_url,
@@ -243,12 +255,15 @@ async function saveGroup(client, id, item) {
       group_card_photo_url=EXCLUDED.group_card_photo_url,
       group_card_photo_position_x=EXCLUDED.group_card_photo_position_x,
       group_card_photo_position_y=EXCLUDED.group_card_photo_position_y,
-      group_card_photo_scale=EXCLUDED.group_card_photo_scale, deleted_at=NULL, updated_at=now()
+      group_card_photo_scale=EXCLUDED.group_card_photo_scale,
+      member_names=EXCLUDED.member_names, milestones=EXCLUDED.milestones,
+      group_gallery=EXCLUDED.group_gallery, deleted_at=NULL, updated_at=now()
   `, [id, item.name.trim(), item.direction || 'K-POP', textOrNull(item.country), textOrNull(item.debut),
     textOrNull(item.status) || 'active', textOrNull(item.description), textOrNull(item.groupPhoto), youtubeUrl, instagramUrl, tiktokUrl,
     numberOrNull(item.groupPhotoPositionX), numberOrNull(item.groupPhotoPositionY), numberOrNull(item.groupPhotoScale),
     textOrNull(item.groupCardPhoto), numberOrNull(item.groupCardPhotoPositionX),
-    numberOrNull(item.groupCardPhotoPositionY), numberOrNull(item.groupCardPhotoScale)]);
+    numberOrNull(item.groupCardPhotoPositionY), numberOrNull(item.groupCardPhotoScale),
+    JSON.stringify(names), JSON.stringify(milestones), JSON.stringify(groupGallery)]);
 
   const agencyId = await findAgency(client, item.agency);
   if (agencyId) {
@@ -258,7 +273,6 @@ async function saveGroup(client, id, item) {
       VALUES ($1,$2,$3,'management',current_date)`, [`group-agency-${randomUUID()}`, id, agencyId]);
   }
 
-  const names = [...new Set((Array.isArray(item.members) ? item.members : []).map(textOrNull).filter(Boolean))];
   const matches = names.length
     ? await client.query('SELECT id FROM idols WHERE lower(name) = ANY($1::text[]) AND deleted_at IS NULL', [names.map((name) => name.toLocaleLowerCase('ru-RU'))])
     : { rows: [] };

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAppSelector } from '../app/hooks';
-import { getNews, getGroups } from '../utils/contentStorage';
+import { fetchGroups, fetchNews } from '../utils/contentStorage';
+import type { MusicGroup } from '../data/groups';
+import type { NewsItem } from '../data/mockData';
 
 import { assetUrl } from '../utils/assetUrl';
 
@@ -40,10 +42,25 @@ const heroSlides = [
 export function HomePage() {
   const idols = useAppSelector((state) => state.idols.items);
   const popularIdols = idols.slice(0, 10);
-  const topGroups = getGroups().slice(0, 10);
-  // Hide the first three homepage headlines; keep the remaining seven visible.
-  const news = getNews().slice(3, 10);
+  const [topGroups, setTopGroups] = useState<MusicGroup[]>([]);
+  const [news, setNews] = useState<NewsItem[]>([]);
+  const [groupsError, setGroupsError] = useState(false);
+  const [newsError, setNewsError] = useState(false);
   const [heroSlide, setHeroSlide] = useState(0);
+  useEffect(() => {
+    let active = true;
+    void fetchGroups()
+      .then((groups) => { if (active) setTopGroups(groups.slice(0, 10)); })
+      .catch(() => { if (active) setGroupsError(true); });
+    void fetchNews()
+      .then((items) => {
+        // Hide the first three homepage headlines; keep the remaining seven visible.
+        if (active) setNews(items.slice(3, 10));
+      })
+      .catch(() => { if (active) setNewsError(true); });
+    return () => { active = false; };
+  }, []);
+
   useEffect(() => {
     const intervalId = window.setInterval(() => {
       setHeroSlide((current) => (current + 1) % heroSlides.length);
@@ -77,6 +94,7 @@ export function HomePage() {
         <div className="dashboard-column">
           <div className="dashboard-column-heading"><h2>Последние новости</h2><Link to="/news">Все новости</Link></div>
           <div className="dashboard-news-list">
+            {newsError && <p role="status">Не удалось загрузить новости.</p>}
             {news.map((item, index) => (
               <Link className="dashboard-news-item" to={`/news#news-${item.id}`} key={item.id}>
                 <span className="dashboard-thumb" aria-hidden="true">{item.image ? <img onLoad={(event) => event.currentTarget.classList.add("is-loaded")} onError={(event) => event.currentTarget.classList.add("is-error")} loading="lazy" decoding="async" src={item.image} style={{objectPosition:`${item.imagePositionX ?? 50}% ${item.imagePositionY ?? 50}%`,transform:`scale(${item.imageScale ?? 1})`}} alt="" /> : ['✦', '♪', '★', '♫', '✧'][index]}</span>
@@ -89,6 +107,7 @@ export function HomePage() {
         <div className="dashboard-column">
           <div className="dashboard-column-heading"><h2>Топ групп</h2><Link to="/groups">Все группы</Link></div>
           <div className="dashboard-ranking">
+            {groupsError && <p role="status">Не удалось загрузить группы.</p>}
             {topGroups.map((group) => (
               <Link to={`/groups/${group.id}`} className="dashboard-rank" key={group.id}>
                 <span className="rank-logo"><img onLoad={(event) => event.currentTarget.classList.add("is-loaded")} onError={(event) => event.currentTarget.classList.add("is-error")} loading="lazy" decoding="async" src={groupLogos[group.id]} alt="" /></span>

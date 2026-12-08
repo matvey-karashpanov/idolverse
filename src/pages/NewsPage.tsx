@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ArrowUpRight, Newspaper, ExternalLink, Search, ArrowRight } from 'lucide-react';
 import { useAppSelector } from '../app/hooks';
-import { fetchGroups, fetchNews, getGroups, getNews } from '../utils/contentStorage';
+import { fetchGroups, fetchNews } from '../utils/contentStorage';
 import { SectionTitle } from '../components/SectionTitle';
 import { useLocation } from 'react-router-dom';
+import type { MusicGroup } from '../data/groups';
+import type { NewsItem } from '../data/mockData';
 
 const directions = ['Все', 'K-POP', 'C-POP', 'J-POP'] as const;
 
@@ -11,8 +13,10 @@ export function NewsPage() {
   const location = useLocation();
   const idols = useAppSelector((state) => state.idols.items);
   const [query, setQuery] = useState('');
-  const [news, setNews] = useState(getNews);
-  const [groups, setGroups] = useState(getGroups);
+  const [news, setNews] = useState<NewsItem[]>([]);
+  const [groups, setGroups] = useState<MusicGroup[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [direction, setDirection] = useState<(typeof directions)[number]>('Все');
   const filteredNews = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase();
@@ -29,8 +33,15 @@ export function NewsPage() {
   const resetFilters = () => { setQuery(''); setDirection('Все'); };
 
   useEffect(() => {
-    void fetchNews().then(setNews).catch(() => undefined);
-    void fetchGroups().then(setGroups).catch(() => undefined);
+    let active = true;
+    void fetchNews()
+      .then((items) => { if (active) setNews(items); })
+      .catch(() => { if (active) setLoadError(true); })
+      .finally(() => { if (active) setLoading(false); });
+    void fetchGroups()
+      .then((items) => { if (active) setGroups(items); })
+      .catch(() => undefined);
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -54,7 +65,7 @@ export function NewsPage() {
       <button className="reset-button" type="button" onClick={resetFilters}>Сбросить <ArrowRight size={15}/></button>
     </div>
     <div className="results-line"><span>{filteredNews.length} {filteredNews.length === 1 ? 'новость' : 'новостей'}</span></div>
-    {filteredNews.length ? <div className="news-grid">
+    {loading ? <div className="state-panel" role="status">Загружаем новости...</div> : loadError ? <div className="state-panel error-state" role="alert"><p>Не удалось загрузить новости. Проверьте, что API запущен, и обновите страницу.</p></div> : filteredNews.length ? <div className="news-grid">
       {filteredNews.map((item, index) => <article className="news-card" id={`news-${item.id}`} key={item.id}>
         <div className={`news-art ${item.image ? 'has-news-image' : ''}`}>
           {item.image ? <img onLoad={(event) => event.currentTarget.classList.add("is-loaded")} onError={(event) => event.currentTarget.classList.add("is-error")} src={item.image} style={{objectPosition:`${item.imagePositionX ?? 50}% ${item.imagePositionY ?? 50}%`,transform:`scale(${item.imageScale ?? 1})`}} alt={item.title} loading="lazy" decoding="async" /> : <><Newspaper size={34}/><span>NEWS / 0{index + 1}</span></>}

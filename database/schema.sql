@@ -57,6 +57,9 @@ CREATE TABLE music_groups (
   group_card_photo_position_x numeric,
   group_card_photo_position_y numeric,
   group_card_photo_scale numeric,
+  member_names jsonb,
+  milestones jsonb,
+  group_gallery jsonb,
   deleted_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()

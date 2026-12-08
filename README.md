@@ -111,6 +111,8 @@ Get-Content database/migrations/003_idol_catalog_photo.sql -Raw | docker exec -i
 Get-Content database/migrations/004_admin_image_crops.sql -Raw | docker exec -i idolverse-db psql -U idolverse -d idolverse
 Get-Content database/migrations/005_agency_archiving.sql -Raw | docker exec -i idolverse-db psql -U idolverse -d idolverse
 Get-Content database/migrations/006_submission_target_label.sql -Raw | docker exec -i idolverse-db psql -U idolverse -d idolverse
+Get-Content database/migrations/007_official_social_links.sql -Raw | docker exec -i idolverse-db psql -U idolverse -d idolverse
+Get-Content database/migrations/008_group_content_fields.sql -Raw | docker exec -i idolverse-db psql -U idolverse -d idolverse
 npm run db:seed
 ```
 
@@ -135,9 +137,9 @@ public/         # статические файлы
 
 ## Данные и ограничения MVP
 
-Локальная схема PostgreSQL и демонстрационный импорт находятся в `database/` и `server/seed.js`. Сейчас API читает каталог артистов из базы; прочие экраны и административные изменения ещё используют frontend-данные и `localStorage`. Локальная база не является общей для пользователей и не развернута в Yandex Cloud.
+Локальная схема PostgreSQL и демонстрационный импорт находятся в `database/` и `server/seed.js`. Каталоги артистов и групп, новости, компании, альбомы, обращения, избранное и уведомления загружаются через локальный API и сохраняются в PostgreSQL. Для разработки одновременно должны работать API и Vite.
 
-Вход в административную панель демонстрационный. Это не серверная авторизация и не предназначено для защиты реальных пользовательских данных. Подключение собственного backend и постоянной базы данных относится к следующему этапу разработки.
+Локальная база доступна только на компьютере разработчика и не подключена к опубликованной версии на GitHub Pages. Для публичной версии потребуется развернуть API и PostgreSQL отдельно, затем настроить адрес API для frontend.
 
 ## Публикация
 

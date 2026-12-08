@@ -2,7 +2,7 @@ import { getPhotoCropStyle } from '../utils/photoCrop';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, Globe2, CalendarDays, Building2, Users, Music2 } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
-import { fetchGroups, fetchNews, getGroups, getNews } from '../utils/contentStorage';
+import { fetchGroups, fetchNews } from '../utils/contentStorage';
 import { useAppSelector } from '../app/hooks';
 import { RelatedNewsCarousel } from '../components/RelatedNewsCarousel';
 import { ImageLightbox } from '../components/ImageLightbox';
@@ -13,8 +13,10 @@ import { OfficialLinks } from '../components/OfficialLinks';
 export function GroupDetailPage() {
   const { id } = useParams();
   const idols = useAppSelector((state) => state.idols.items);
-  const [groups, setGroups] = useState(getGroups);
-  const [news, setNews] = useState(getNews);
+  const [groups, setGroups] = useState<Awaited<ReturnType<typeof fetchGroups>>>([]);
+  const [news, setNews] = useState<Awaited<ReturnType<typeof fetchNews>>>([]);
+  const [groupsLoading, setGroupsLoading] = useState(true);
+  const [groupsError, setGroupsError] = useState(false);
   const group = groups.find(item => item.id === id);
   const gallery = useRef<HTMLDivElement>(null);
   const groupPhotoRef = useRef<HTMLImageElement>(null);
@@ -23,8 +25,15 @@ export function GroupDetailPage() {
   const [selectedPhoto, setSelectedPhoto] = useState<{ src: string; alt: string } | null>(null);
 
   useEffect(() => {
-    void fetchGroups().then(setGroups).catch(() => undefined);
-    void fetchNews().then(setNews).catch(() => undefined);
+    let active = true;
+    void fetchGroups()
+      .then((items) => { if (active) setGroups(items); })
+      .catch(() => { if (active) setGroupsError(true); })
+      .finally(() => { if (active) setGroupsLoading(false); });
+    void fetchNews()
+      .then((items) => { if (active) setNews(items); })
+      .catch(() => undefined);
+    return () => { active = false; };
   }, []);
 
   // Compute the displayed image dimensions from its intrinsic aspect ratio.
@@ -59,6 +68,8 @@ export function GroupDetailPage() {
     return () => window.removeEventListener('resize', updateGroupPhotoLayout);
   }, [group?.groupPhoto, group?.groupPhotoScale]);
 
+  if (groupsLoading) return <div className="page"><div className="state-panel" role="status">Загружаем профиль группы...</div></div>;
+  if (groupsError) return <div className="page"><div className="state-panel error-state" role="alert"><h2>Не удалось загрузить группу</h2><p>Проверьте, что API запущен, и обновите страницу.</p><Link className="button primary" to="/groups">Вернуться к каталогу групп</Link></div></div>;
   if (!group) return <div className="page"><div className="state-panel"><h2>Группа не найдена</h2><p>Возможно, ссылка устарела.</p><Link className="button primary" to="/groups">Вернуться к каталогу групп</Link></div></div>;
 
   const memberProfiles = idols.filter(idol => idol.group.toLowerCase() === group.name.toLowerCase() || (group.id === 'txt' && idol.group === 'TXT'));

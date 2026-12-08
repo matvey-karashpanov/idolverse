@@ -13,11 +13,6 @@ function parseEventDate(value: string): number | null {
 
 export function RelatedNewsCarousel({ items, emptyText = 'Связанных новостей пока нет.' }: { items: NewsItem[]; emptyText?: string }) {
   const trackRef = useRef<HTMLDivElement>(null);
-  if (!items.length) return <section className="profile-section">
-    <div className="profile-section-heading"><h2>Карьера и события</h2></div>
-    <p className="related-news-empty">{emptyText}</p>
-  </section>;
-
   const orderedItems = items.map((item, index) => ({ item, index, timestamp: parseEventDate(item.date) }))
     .sort((a, b) => {
       if (a.timestamp === null && b.timestamp === null) return a.index - b.index;
@@ -30,6 +25,11 @@ export function RelatedNewsCarousel({ items, emptyText = 'Связанных н�
   useLayoutEffect(() => {
     if (trackRef.current) trackRef.current.scrollLeft = 0;
   }, [itemKey]);
+
+  if (!orderedItems.length) return <section className="profile-section">
+    <div className="profile-section-heading"><h2>Карьера и события</h2></div>
+    <p className="related-news-empty">{emptyText}</p>
+  </section>;
 
   return <section className="profile-section">
     <div className="profile-section-heading"><h2>Карьера и события</h2></div>

@@ -47,18 +47,23 @@ try {
       'id', 'name', 'direction', 'country', 'debut', 'status', 'description', 'group_photo_url',
       'group_photo_position_x', 'group_photo_position_y', 'group_photo_scale', 'group_card_photo_url',
       'group_card_photo_position_x', 'group_card_photo_position_y', 'group_card_photo_scale',
+      'member_names', 'milestones', 'group_gallery',
     ], catalog.groups.map((item) => [
       item.id, item.name, item.direction, item.country || null, item.debut || null, item.status || 'active',
       item.description || null, item.groupPhoto || null, item.groupPhotoPositionX ?? null,
       item.groupPhotoPositionY ?? null, item.groupPhotoScale ?? null, item.groupCardPhoto || null,
       item.groupCardPhotoPositionX ?? null, item.groupCardPhotoPositionY ?? null, item.groupCardPhotoScale ?? null,
+      JSON.stringify(item.members || []), JSON.stringify(item.milestones || []), JSON.stringify(item.groupGallery || []),
     ]), `ON CONFLICT (id) DO UPDATE SET
       group_photo_position_x = COALESCE(music_groups.group_photo_position_x, EXCLUDED.group_photo_position_x),
       group_photo_position_y = COALESCE(music_groups.group_photo_position_y, EXCLUDED.group_photo_position_y),
       group_photo_scale = COALESCE(music_groups.group_photo_scale, EXCLUDED.group_photo_scale),
       group_card_photo_position_x = COALESCE(music_groups.group_card_photo_position_x, EXCLUDED.group_card_photo_position_x),
       group_card_photo_position_y = COALESCE(music_groups.group_card_photo_position_y, EXCLUDED.group_card_photo_position_y),
-      group_card_photo_scale = COALESCE(music_groups.group_card_photo_scale, EXCLUDED.group_card_photo_scale)`);
+      group_card_photo_scale = COALESCE(music_groups.group_card_photo_scale, EXCLUDED.group_card_photo_scale),
+      member_names = COALESCE(music_groups.member_names, EXCLUDED.member_names),
+      milestones = COALESCE(music_groups.milestones, EXCLUDED.milestones),
+      group_gallery = COALESCE(music_groups.group_gallery, EXCLUDED.group_gallery)`);
 
     await insert(client, 'group_memberships', ['id', 'group_id', 'idol_id', 'role', 'start_date', 'end_date'],
       catalog.groupMemberships.map((item) => [item.id, item.groupId, item.idolId, item.role || null, isoDate(item.startDate), isoDate(item.endDate)]));

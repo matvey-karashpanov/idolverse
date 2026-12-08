@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, CalendarDays, Globe2, Building2, Users, Music2 } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { useAppSelector } from '../app/hooks';
-import { fetchNews, getNews, getGroups } from '../utils/contentStorage';
+import { fetchGroups, fetchNews } from '../utils/contentStorage';
 
 import { RelatedNewsCarousel } from '../components/RelatedNewsCarousel';
 import { ImageLightbox } from '../components/ImageLightbox';
@@ -17,14 +17,19 @@ type CatalogAlbum = { id: string; title: string; year?: string; releaseDate?: st
 
 export function IdolDetailPage() {
   const { id } = useParams();
-  const [news, setNews] = useState(getNews);
-  const groups = getGroups();
+  const [news, setNews] = useState<Awaited<ReturnType<typeof fetchNews>>>([]);
+  const [groups, setGroups] = useState<Awaited<ReturnType<typeof fetchGroups>>>([]);
   const idol = useAppSelector((state) => state.idols.items.find((item) => item.id === id));
 
   const [selectedAlbum, setSelectedAlbum] = useState<IdolAlbum|null>(null);
   const [selectedPhoto, setSelectedPhoto] = useState<{ src: string; alt: string } | null>(null);
   const [catalogAlbums, setCatalogAlbums] = useState<CatalogAlbum[]>([]);
-  useEffect(() => { void fetchNews().then(setNews).catch(() => undefined); }, []);
+  useEffect(() => {
+    let active = true;
+    void fetchNews().then((items) => { if (active) setNews(items); }).catch(() => undefined);
+    void fetchGroups().then((items) => { if (active) setGroups(items); }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
   useEffect(() => { void fetch('/api/albums').then(response => response.ok ? response.json() : []).then(setCatalogAlbums).catch(() => undefined); }, []);
   const artistGroups = groups.filter(group => (idol?.group ?? '').split(',').some(name => name.trim().toLowerCase() === group.name.toLowerCase()));
   const groupAlbumItems: IdolAlbum[] = artistGroups.flatMap(group => group.discography

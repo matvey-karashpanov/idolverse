@@ -3,13 +3,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { Search, Users, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { SectionTitle } from '../components/SectionTitle';
-import { fetchGroups, getGroups } from '../utils/contentStorage';
+import { fetchGroups } from '../utils/contentStorage';
 
 const directions = ['Все', 'K-POP', 'C-POP', 'J-POP'] as const;
 
 export function GroupsPage() {
   const [query, setQuery] = useState('');
-  const [groups, setGroups] = useState(getGroups);
+  const [groups, setGroups] = useState<Awaited<ReturnType<typeof fetchGroups>>>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [direction, setDirection] = useState<(typeof directions)[number]>('Все');
   const filteredGroups = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase();
@@ -21,7 +23,12 @@ export function GroupsPage() {
   }, [groups, query, direction]);
 
   useEffect(() => {
-    void fetchGroups().then(setGroups).catch(() => undefined);
+    let active = true;
+    void fetchGroups()
+      .then((items) => { if (active) setGroups(items); })
+      .catch(() => { if (active) setLoadError(true); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, []);
 
   const resetFilters = () => { setQuery(''); setDirection('Все'); };
@@ -38,7 +45,7 @@ export function GroupsPage() {
       <button className="reset-button" onClick={resetFilters}>Сбросить <ArrowRight size={15}/></button>
     </div>
     <div className="results-line"><span>{filteredGroups.length} {filteredGroups.length === 1 ? 'группа' : 'групп'}</span></div>
-    {filteredGroups.length ? <div className="groups-grid">
+    {loading ? <div className="state-panel" role="status">Загружаем группы...</div> : loadError ? <div className="state-panel error-state" role="alert"><p>Не удалось загрузить список групп. Проверьте, что API запущен, и обновите страницу.</p></div> : filteredGroups.length ? <div className="groups-grid">
       {filteredGroups.map(group => <Link to={`/groups/${group.id}`} className="group-card" key={group.id}>
         <div className={`group-card-art ${(group.groupCardPhoto || group.groupPhoto) ? 'has-group-photo' : ''}`}>{(group.groupCardPhoto || group.groupPhoto) ? <img onLoad={(event) => event.currentTarget.classList.add("is-loaded")} onError={(event) => event.currentTarget.classList.add("is-error")} loading="lazy" decoding="async" src={group.groupCardPhoto || group.groupPhoto} style={getPhotoCropStyle(group.groupCardPhotoPositionX ?? group.groupPhotoPositionX ?? 50, group.groupCardPhotoPositionY ?? group.groupPhotoPositionY ?? 50, group.groupCardPhotoScale ?? group.groupPhotoScale ?? 1.25)} alt={`${group.name} — групповая фотография`} /> : <><Users size={34}/><span>ФОТО ГРУППЫ</span></>}</div>
         <div className="group-card-content"><span className="tag">{group.direction}</span><h2>{group.name}</h2><p>{group.agency}</p>
