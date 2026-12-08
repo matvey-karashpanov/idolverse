@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "api:dev": "node --env-file=server/.env.local server/index.js",
+    "db:migrate": "node --env-file=server/.env.local server/migrate.js",
     "db:seed": "node --env-file=server/.env.local server/seed.js",
     "admin:hash": "node server/hash-password.js",
     "build": "tsc -b && vite build",

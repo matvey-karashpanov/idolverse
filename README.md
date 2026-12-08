@@ -105,14 +105,7 @@ Vite выведет адрес preview-сервера в терминале.
 ```powershell
 docker run --name idolverse-db -e POSTGRES_USER=idolverse -e POSTGRES_PASSWORD=local_dev_password -e POSTGRES_DB=idolverse -p 5434:5432 -v idolverse-db-data:/var/lib/postgresql -d postgres:18
 Copy-Item server/.env.example server/.env.local
-Get-Content database/migrations/001_initial_schema.sql -Raw | docker exec -i idolverse-db psql -U idolverse -d idolverse
-Get-Content database/migrations/002_news_display_date.sql -Raw | docker exec -i idolverse-db psql -U idolverse -d idolverse
-Get-Content database/migrations/003_idol_catalog_photo.sql -Raw | docker exec -i idolverse-db psql -U idolverse -d idolverse
-Get-Content database/migrations/004_admin_image_crops.sql -Raw | docker exec -i idolverse-db psql -U idolverse -d idolverse
-Get-Content database/migrations/005_agency_archiving.sql -Raw | docker exec -i idolverse-db psql -U idolverse -d idolverse
-Get-Content database/migrations/006_submission_target_label.sql -Raw | docker exec -i idolverse-db psql -U idolverse -d idolverse
-Get-Content database/migrations/007_official_social_links.sql -Raw | docker exec -i idolverse-db psql -U idolverse -d idolverse
-Get-Content database/migrations/008_group_content_fields.sql -Raw | docker exec -i idolverse-db psql -U idolverse -d idolverse
+npm run db:migrate
 npm run db:seed
 ```
 
