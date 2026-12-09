@@ -2,8 +2,11 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, Menu, UserRound, X } from 'lucide-react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { NotificationsBell } from './NotificationsBell';
+import { useLanguage } from '../i18n';
 
 export function Layout() {
+  const { language, toggle } = useLanguage();
+  const text = (ru: string, en: string) => language === 'ru' ? ru : en;
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
@@ -75,16 +78,17 @@ export function Layout() {
         </button>
 
         <nav className={menuOpen ? 'nav nav-open' : 'nav'}>
-          <NavLink to="/" end onClick={closeMenu}>Главная</NavLink>
-          <NavLink to="/idols" onClick={closeMenu}>Айдолы</NavLink>
-          <NavLink to="/groups" onClick={closeMenu}>Группы</NavLink>
-          <NavLink to="/agencies" onClick={closeMenu}>Компании</NavLink>
-          <NavLink to="/news" onClick={closeMenu}>Новости</NavLink>
-          <NavLink to="/corrections" onClick={closeMenu}>Обратная связь</NavLink>
-          <NavLink to="/favorites" onClick={closeMenu}>Избранное</NavLink>
+          <NavLink to="/" end onClick={closeMenu}>{text('Главная', 'Home')}</NavLink>
+          <NavLink to="/idols" onClick={closeMenu}>{text('Айдолы', 'Idols')}</NavLink>
+          <NavLink to="/groups" onClick={closeMenu}>{text('Группы', 'Groups')}</NavLink>
+          <NavLink to="/agencies" onClick={closeMenu}>{text('Компании', 'Agencies')}</NavLink>
+          <NavLink to="/news" onClick={closeMenu}>{text('Новости', 'News')}</NavLink>
+          <NavLink to="/corrections" onClick={closeMenu}>{text('Обратная связь', 'Feedback')}</NavLink>
+          <NavLink to="/favorites" onClick={closeMenu}>{text('Избранное', 'Favorites')}</NavLink>
         </nav>
 
         <div className="header-account">
+          <button type="button" className="language-toggle" onClick={toggle} aria-label={text('Switch to English', 'Переключить на русский')}>{language === 'ru' ? 'EN' : 'RU'}</button>
           <NotificationsBell />
           <button
             className="header-account-button"
