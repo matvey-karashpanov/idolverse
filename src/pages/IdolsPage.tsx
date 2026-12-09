@@ -10,10 +10,12 @@ import {
   setDirection,
   setQuery,
 } from '../features/idols/idolsSlice';
+import { useLanguage } from '../i18n';
 
 const directions = ['Все', 'K-POP', 'C-POP', 'J-POP'] as const;
 
 export function IdolsPage() {
+  const { language, t } = useLanguage(); const en = language !== 'ru';
   const dispatch = useAppDispatch();
   const { status, error, query, direction } = useAppSelector((state) => state.idols);
   const idols = useAppSelector(selectFilteredIdols);
@@ -21,7 +23,7 @@ export function IdolsPage() {
   return (
     <div className="page">
       <SectionTitle
-        title="Каталог айдолов"
+        title={t('idolCatalog')}
       />
 
       <div className="catalog-toolbar">
@@ -30,8 +32,8 @@ export function IdolsPage() {
           <input
             value={query}
             onChange={(event) => dispatch(setQuery(event.target.value))}
-            placeholder="Имя, группа или страна..."
-            aria-label="Поиск артистов"
+            placeholder={t('searchIdols')}
+            aria-label={t('searchLabel')}
           />
           <kbd>⌕</kbd>
         </label>
@@ -54,14 +56,14 @@ export function IdolsPage() {
           onClick={() => dispatch(resetFilters())}
           type="button"
         >
-          Сбросить <ArrowRight size={15}/>
+          {t('reset')} <ArrowRight size={15}/>
         </button>
       </div>
 
       {status === 'loading' && (
         <div className="state-panel" role="status">
           <div className="spinner" />
-          Загружаем каталог...
+          {t('loading')}
         </div>
       )}
 
@@ -73,7 +75,7 @@ export function IdolsPage() {
             onClick={() => void dispatch(loadIdols())}
             type="button"
           >
-            Повторить
+            {en ? 'Retry' : language === 'ru' ? 'Повторить' : '다시 시도'}
           </button>
         </div>
       )}
@@ -82,7 +84,7 @@ export function IdolsPage() {
         <>
           <div className="results-line">
             <span>
-              {idols.length} {idols.length === 1 ? 'артист' : 'артистов'}
+              {idols.length} {language === 'ru' ? (idols.length === 1 ? 'артист' : 'артистов') : language === 'en' ? (idols.length === 1 ? 'idol' : 'idols') : t('idolsCount')}
             </span>
           </div>
 

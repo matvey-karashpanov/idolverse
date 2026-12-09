@@ -6,6 +6,7 @@ import type { MusicGroup } from '../data/groups';
 import type { NewsItem } from '../data/mockData';
 
 import { assetUrl } from '../utils/assetUrl';
+import { useLanguage } from '../i18n';
 
 const groupLogos: Record<string, string> = {
   bts: assetUrl('/images/bts-logo.jpg'),
@@ -40,6 +41,7 @@ const heroSlides = [
 ];
 
 export function HomePage() {
+  const { language, t } = useLanguage(); const en = language !== 'ru';
   const idols = useAppSelector((state) => state.idols.items);
   const popularIdols = idols.slice(0, 10);
   const [topGroups, setTopGroups] = useState<MusicGroup[]>([]);
@@ -71,7 +73,7 @@ export function HomePage() {
   return (
     <div className="home-dashboard">
       <section className="dashboard-hero">
-        <div className={`dashboard-hero-carousel hero-slide-${heroSlide} hero-gradient-${heroSlides[heroSlide].gradient}`} aria-label="Фотогалерея групп">
+        <div className={`dashboard-hero-carousel hero-slide-${heroSlide} hero-gradient-${heroSlides[heroSlide].gradient}`} aria-label={en ? 'Group photo gallery' : 'Фотогалерея групп'}>
           <Link className="dashboard-hero-slide-link" to={heroSlides[heroSlide].groupId === 'newjeans' ? '/groups' : `/groups/${heroSlides[heroSlide].groupId}`} aria-label={`Открыть ${heroSlides[heroSlide].groupName}`}>
             <picture className="dashboard-hero-picture">
               {heroSlides[heroSlide].desktopImage && (
@@ -86,15 +88,15 @@ export function HomePage() {
           </div>
         </div>
         <div className="dashboard-hero-copy">
-          <h1>Вся информация<br />о любимых айдолах<br />в одном сайте</h1>
+          <h1>{t('homeHeadline')}</h1>
         </div>
       </section>
 
       <section className="dashboard-columns">
         <div className="dashboard-column">
-          <div className="dashboard-column-heading"><h2>Последние новости</h2><Link to="/news">Все новости</Link></div>
+          <div className="dashboard-column-heading"><h2>{t('latestNews')}</h2><Link to="/news">{t('allNews')}</Link></div>
           <div className="dashboard-news-list">
-            {newsError && <p role="status">Не удалось загрузить новости.</p>}
+            {newsError && <p role="status">{en ? 'Could not load news.' : 'Не удалось загрузить новости.'}</p>}
             {news.map((item, index) => (
               <Link className="dashboard-news-item" to={`/news#news-${item.id}`} key={item.id}>
                 <span className="dashboard-thumb" aria-hidden="true">{item.image ? <img onLoad={(event) => event.currentTarget.classList.add("is-loaded")} onError={(event) => event.currentTarget.classList.add("is-error")} loading="lazy" decoding="async" src={item.image} style={{objectPosition:`${item.imagePositionX ?? 50}% ${item.imagePositionY ?? 50}%`,transform:`scale(${item.imageScale ?? 1})`}} alt="" /> : ['✦', '♪', '★', '♫', '✧'][index]}</span>
@@ -105,9 +107,9 @@ export function HomePage() {
         </div>
 
         <div className="dashboard-column">
-          <div className="dashboard-column-heading"><h2>Топ групп</h2><Link to="/groups">Все группы</Link></div>
+          <div className="dashboard-column-heading"><h2>{t('topGroups')}</h2><Link to="/groups">{t('allGroups')}</Link></div>
           <div className="dashboard-ranking">
-            {groupsError && <p role="status">Не удалось загрузить группы.</p>}
+            {groupsError && <p role="status">{en ? 'Could not load groups.' : 'Не удалось загрузить группы.'}</p>}
             {topGroups.map((group) => (
               <Link to={`/groups/${group.id}`} className="dashboard-rank" key={group.id}>
                 <span className="rank-logo"><img onLoad={(event) => event.currentTarget.classList.add("is-loaded")} onError={(event) => event.currentTarget.classList.add("is-error")} loading="lazy" decoding="async" src={groupLogos[group.id]} alt="" /></span>
@@ -118,7 +120,7 @@ export function HomePage() {
         </div>
 
         <div className="dashboard-column">
-          <div className="dashboard-column-heading"><h2>Популярные айдолы</h2><Link to="/idols">Все айдолы</Link></div>
+          <div className="dashboard-column-heading"><h2>{t('popularIdols')}</h2><Link to="/idols">{t('allIdols')}</Link></div>
           <div className="dashboard-popular-list">
             {popularIdols.map((idol) => (
               <Link to={`/idols/${idol.id}`} className="dashboard-popular-item" key={idol.id}>

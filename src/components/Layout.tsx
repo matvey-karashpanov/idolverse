@@ -2,11 +2,10 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, Menu, UserRound, X } from 'lucide-react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { NotificationsBell } from './NotificationsBell';
-import { useLanguage } from '../i18n';
+import { languages, translateTree, useLanguage, type Language } from '../i18n';
 
 export function Layout() {
-  const { language, toggle } = useLanguage();
-  const text = (ru: string, en: string) => language === 'ru' ? ru : en;
+  const { language, setLanguage, t } = useLanguage();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
@@ -78,17 +77,17 @@ export function Layout() {
         </button>
 
         <nav className={menuOpen ? 'nav nav-open' : 'nav'}>
-          <NavLink to="/" end onClick={closeMenu}>{text('Главная', 'Home')}</NavLink>
-          <NavLink to="/idols" onClick={closeMenu}>{text('Айдолы', 'Idols')}</NavLink>
-          <NavLink to="/groups" onClick={closeMenu}>{text('Группы', 'Groups')}</NavLink>
-          <NavLink to="/agencies" onClick={closeMenu}>{text('Компании', 'Agencies')}</NavLink>
-          <NavLink to="/news" onClick={closeMenu}>{text('Новости', 'News')}</NavLink>
-          <NavLink to="/corrections" onClick={closeMenu}>{text('Обратная связь', 'Feedback')}</NavLink>
-          <NavLink to="/favorites" onClick={closeMenu}>{text('Избранное', 'Favorites')}</NavLink>
+          <NavLink to="/" end onClick={closeMenu}>{t('home')}</NavLink>
+          <NavLink to="/idols" onClick={closeMenu}>{t('idols')}</NavLink>
+          <NavLink to="/groups" onClick={closeMenu}>{t('groups')}</NavLink>
+          <NavLink to="/agencies" onClick={closeMenu}>{t('agencies')}</NavLink>
+          <NavLink to="/news" onClick={closeMenu}>{t('news')}</NavLink>
+          <NavLink to="/corrections" onClick={closeMenu}>{t('feedback')}</NavLink>
+          <NavLink to="/favorites" onClick={closeMenu}>{t('favorites')}</NavLink>
         </nav>
 
         <div className="header-account">
-          <button type="button" className="language-toggle" onClick={toggle} aria-label={text('Switch to English', 'Переключить на русский')}>{language === 'ru' ? 'EN' : 'RU'}</button>
+          <select className="language-toggle" aria-label="Language" value={language} onChange={(event) => setLanguage(event.target.value as Language)}>{languages.map((code) => <option key={code} value={code}>{code.toUpperCase()}</option>)}</select>
           <NotificationsBell />
           <button
             className="header-account-button"
@@ -103,11 +102,11 @@ export function Layout() {
       </header>
 
       <main className="app-main">
-        <Outlet />
+        {translateTree(<Outlet />, language)}
       </main>
 
       <footer className="footer">
-        <span>© 2025 IDOLVERSE. Все права защищены</span>
+        <span>© 2025 IDOLVERSE. {language === 'ru' ? 'Все права защищены' : language === 'en' ? 'All rights reserved' : language === 'ko' ? 'All rights reserved' : language === 'zh' ? '版权所有' : '無断転載を禁じます'}</span>
       </footer>
 
       {authOpen && (
@@ -138,7 +137,7 @@ export function Layout() {
               <UserRound size={23} />
             </div>
             <span className="auth-eyebrow">WELCOME TO IDOLVERSE</span>
-            <h2 id="auth-title">{registerMode ? 'Создать аккаунт' : 'Войти в IDOLVERSE'}</h2>
+            <h2 id="auth-title">{registerMode ? (language === 'ru' ? 'Создать аккаунт' : language === 'en' ? 'Create account' : language === 'ko' ? '계정 만들기' : language === 'zh' ? '创建账户' : 'アカウントを作成') : (language === 'ru' ? 'Войти в IDOLVERSE' : language === 'en' ? 'Sign in to IDOLVERSE' : language === 'ko' ? 'IDOLVERSE 로그인' : language === 'zh' ? '登录 IDOLVERSE' : 'IDOLVERSE にログイン')}</h2>
 
             <form className="auth-form" onSubmit={submitAdminLogin}>
               {registerMode && <label>Имя<input value={displayName} onChange={(event)=>setDisplayName(event.target.value)} required maxLength={80} autoComplete="name"/></label>}

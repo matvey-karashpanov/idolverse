@@ -4,11 +4,13 @@ import { Link, useParams } from 'react-router-dom';
 import { FavoriteToggle } from '../components/FavoriteToggle';
 import { SectionTitle } from '../components/SectionTitle';
 import { OfficialLinks } from '../components/OfficialLinks';
+import { useLanguage } from '../i18n';
 
 type Related = { id: string; name: string; relationshipType?: string; startDate?: string; endDate?: string };
 type Agency = { id: string; name: string; country?: string; website?: string; description?: string; idols: Related[]; groups: Related[] };
 
 export function AgenciesPage() {
+  const { language, t } = useLanguage(); const en = language !== 'ru';
   const [agencies,setAgencies]=useState<Agency[]>([]);
   const [error,setError]=useState('');
   const [query,setQuery]=useState('');
@@ -21,13 +23,13 @@ export function AgenciesPage() {
       .sort((a,b)=>a.name.localeCompare(b.name,'ru',{sensitivity:'base'}));
   },[agencies,country,query]);
   const resetFilters=()=>{setQuery('');setCountry('Все');};
-  return <div className="page agencies-page"><SectionTitle title="Компании"/>{error&&<p role="alert">{error}</p>}
-    <div className="catalog-toolbar"><label className="search-field"><Search size={19}/><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Название компании или страна…" aria-label="Поиск компаний"/><kbd>⌕</kbd></label>
+  return <div className="page agencies-page"><SectionTitle title={t('companiesTitle')}/>{error&&<p role="alert">{error}</p>}
+    <div className="catalog-toolbar"><label className="search-field"><Search size={19}/><input value={query} onChange={event=>setQuery(event.target.value)} placeholder={t('searchCompanies')} aria-label={en?'Search agencies':'Поиск компаний'}/><kbd>⌕</kbd></label>
       <div className="filter-row" aria-label="Фильтр по стране">{countries.map(item=><button key={item} type="button" className={country===item?'filter-chip active':'filter-chip'} onClick={()=>setCountry(item)}>{item}</button>)}</div>
-      <button className="reset-button" type="button" onClick={resetFilters}>Сбросить <ArrowRight size={15}/></button>
+      <button className="reset-button" type="button" onClick={resetFilters}>{t('reset')} <ArrowRight size={15}/></button>
     </div>
     <div className="results-line"><span>{filteredAgencies.length} компаний</span></div>
-    {filteredAgencies.length?<div className="agency-grid">{filteredAgencies.map(agency=><article className="agency-card" key={agency.id}><Building2/><h2>{agency.name}</h2><p>{agency.country||'Страна не указана'}</p><span>{agency.idols.length} артистов · {agency.groups.length} групп</span><Link className="button secondary" to={`/agencies/${encodeURIComponent(agency.id)}`}>Открыть <ArrowRight size={15}/></Link></article>)}</div>:<div className="state-panel empty-state"><span>✦</span><h3>Компании не найдены</h3><p>Попробуй изменить запрос или выбрать другую страну.</p><button className="button secondary" onClick={resetFilters}>Сбросить фильтры</button></div>}
+    {filteredAgencies.length?<div className="agency-grid">{filteredAgencies.map(agency=><article className="agency-card" key={agency.id}><Building2/><h2>{agency.name}</h2><p>{agency.country|| (en?'Country not specified':'Страна не указана')}</p><span>{agency.idols.length} {en?'idols':'артистов'} · {agency.groups.length} {en?'groups':'групп'}</span><Link className="button secondary" to={`/agencies/${encodeURIComponent(agency.id)}`}>{en?'Open':'Открыть'} <ArrowRight size={15}/></Link></article>)}</div>:<div className="state-panel empty-state"><span>✦</span><h3>{en?'No agencies found':'Компании не найдены'}</h3><p>{en?'Try changing your search or selecting another country.':'Попробуй изменить запрос или выбрать другую страну.'}</p><button className="button secondary" onClick={resetFilters}>{en?'Reset filters':'Сбросить фильтры'}</button></div>}
   </div>;
 }
 

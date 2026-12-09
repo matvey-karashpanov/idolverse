@@ -6,10 +6,12 @@ import { SectionTitle } from '../components/SectionTitle';
 import { useLocation } from 'react-router-dom';
 import type { MusicGroup } from '../data/groups';
 import type { NewsItem } from '../data/mockData';
+import { useLanguage } from '../i18n';
 
 const directions = ['Все', 'K-POP', 'C-POP', 'J-POP'] as const;
 
 export function NewsPage() {
+  const { language, t } = useLanguage(); const en = language !== 'ru';
   const location = useLocation();
   const idols = useAppSelector((state) => state.idols.items);
   const [query, setQuery] = useState('');
@@ -54,18 +56,18 @@ export function NewsPage() {
   }, [location.hash]);
 
   return <div className="page">
-    <SectionTitle title="Новости IDOLVERSE" />
+    <SectionTitle title={t('newsTitle')} />
     <div className="catalog-toolbar">
       <label className="search-field">
         <Search size={19}/>
-        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Поиск новостей..." aria-label="Поиск новостей"/>
+        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('searchNews')} aria-label={en ? 'Search news' : 'Поиск новостей'}/>
         <kbd>⌕</kbd>
       </label>
-      <div className="filter-row">{directions.map((item) => <button key={item} type="button" className={direction === item ? 'filter-chip active' : 'filter-chip'} onClick={() => setDirection(item)}>{item}</button>)}</div>
-      <button className="reset-button" type="button" onClick={resetFilters}>Сбросить <ArrowRight size={15}/></button>
+      <div className="filter-row">{directions.map((item) => <button key={item} type="button" className={direction === item ? 'filter-chip active' : 'filter-chip'} onClick={() => setDirection(item)}>{item==='Все'?t('all'):item}</button>)}</div>
+      <button className="reset-button" type="button" onClick={resetFilters}>{t('reset')} <ArrowRight size={15}/></button>
     </div>
     <div className="results-line"><span>{filteredNews.length} {filteredNews.length === 1 ? 'новость' : 'новостей'}</span></div>
-    {loading ? <div className="state-panel" role="status">Загружаем новости...</div> : loadError ? <div className="state-panel error-state" role="alert"><p>Не удалось загрузить новости. Проверьте, что API запущен, и обновите страницу.</p></div> : filteredNews.length ? <div className="news-grid">
+    {loading ? <div className="state-panel" role="status">{t('loading')}</div> : loadError ? <div className="state-panel error-state" role="alert"><p>{en ? 'Could not load news. Check that the API is running, then refresh the page.' : 'Не удалось загрузить новости. Проверьте, что API запущен, и обновите страницу.'}</p></div> : filteredNews.length ? <div className="news-grid">
       {filteredNews.map((item, index) => <article className="news-card" id={`news-${item.id}`} key={item.id}>
         <div className={`news-art ${item.image ? 'has-news-image' : ''}`}>
           {item.image ? <img onLoad={(event) => event.currentTarget.classList.add("is-loaded")} onError={(event) => event.currentTarget.classList.add("is-error")} src={item.image} style={{objectPosition:`${item.imagePositionX ?? 50}% ${item.imagePositionY ?? 50}%`,transform:`scale(${item.imageScale ?? 1})`}} alt={item.title} loading="lazy" decoding="async" /> : <><Newspaper size={34}/><span>NEWS / 0{index + 1}</span></>}

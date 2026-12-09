@@ -4287,6 +4287,13 @@ body * {
   font-size: 15px;
 }
 
+.album-original-note {
+  display: block;
+  margin: -2px 0 8px;
+  color: #b7aacd;
+  font-size: 12px;
+}
+
 .album-modal-content p {
   color: #e0e1eb;
   font-size: 14px;
