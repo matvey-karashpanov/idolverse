@@ -7,7 +7,7 @@ const { Pool } = pg;
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const migrationDirectory = fileURLToPath(new URL('../database/migrations/', import.meta.url));
 const migrationLockId = 1730298124;
-const migrationsWithDataChanges = new Set(['009_split_group_agencies.sql', '010_group_activity_agencies.sql', '011_bighit_profile_content.sql', '013_member_profile_photos.sql']);
+const migrationsWithDataChanges = new Set(['009_split_group_agencies.sql', '010_group_activity_agencies.sql', '011_bighit_profile_content.sql', '013_member_profile_photos.sql', '014_txt_blackpink_groups.sql', '015_blackpink_member_photos.sql']);
 
 const baselineTables = [
   'agencies', 'idols', 'music_groups', 'group_memberships', 'idol_agencies', 'group_agencies',
