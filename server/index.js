@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,8 +24,86 @@ const contentTypes = new Map([
   ['.woff', 'font/woff'],
   ['.woff2', 'font/woff2'],
 ]);
-const sessions = new Map();
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
+const YOUTUBE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+let youtubeRankingCache = null;
+let youtubeRankingRequest = null;
+
+function youtubeChannelLookup(value) {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (!['youtube.com', 'www.youtube.com', 'm.youtube.com'].includes(url.hostname)) return null;
+    const parts = url.pathname.split('/').filter(Boolean);
+    if (parts[0]?.startsWith('@') && parts[0].length > 1) return { forHandle: parts[0].slice(1) };
+    if (parts[0] === 'channel' && parts[1]) return { id: parts[1] };
+    if (parts[0] === 'user' && parts[1]) return { forUsername: parts[1] };
+  } catch { /* Invalid URLs are ignored and can be corrected in the group profile. */ }
+  return null;
+}
+
+async function loadYoutubeRanking(groups) {
+  if (!process.env.YOUTUBE_API_KEY) return { status: 'not_configured', items: [] };
+  const candidates = groups.map((group) => ({ ...group, lookup: youtubeChannelLookup(group.youtubeUrl) })).filter((group) => group.lookup);
+  if (!candidates.length) return { status: 'missing_channels', items: [] };
+
+  const results = [];
+  let failed = false;
+  for (const group of candidates) {
+    try {
+      const params = new URLSearchParams({ part: 'snippet,statistics', key: process.env.YOUTUBE_API_KEY });
+      for (const [key, value] of Object.entries(group.lookup)) params.set(key, value);
+      let payload;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const response = await fetch(`https://www.googleapis.com/youtube/v3/channels?${params}`);
+        if (response.ok) {
+          payload = await response.json();
+          break;
+        }
+        if (attempt === 2 || (response.status !== 429 && response.status < 500)) {
+          throw new Error(`YouTube API returned ${response.status}`);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+      }
+      const channel = payload?.items?.[0];
+      if (!channel) throw new Error('YouTube channel was not found');
+      const subscribers = channel.statistics?.hiddenSubscriberCount ? null : Number(channel.statistics?.subscriberCount ?? 0);
+      results.push({
+        id: group.id, name: group.name, direction: group.direction, groupPhoto: group.groupPhoto,
+        youtubeUrl: group.youtubeUrl, channelTitle: channel.snippet?.title ?? group.name,
+        subscribers: Number.isFinite(subscribers) ? subscribers : null,
+        views: Number(channel.statistics?.viewCount ?? 0),
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      console.error('YouTube channel stats unavailable:', group.id, error.message);
+      failed = true;
+    }
+  }
+  if (failed) throw new Error('YouTube ranking refresh was incomplete');
+  results.sort((a, b) => (b.subscribers ?? -1) - (a.subscribers ?? -1) || b.views - a.views);
+  return { status: results.length ? 'ready' : 'unavailable', items: results, updatedAt: new Date().toISOString() };
+}
+
+async function getYoutubeRanking() {
+  const { rows } = await pool.query(`SELECT g.id, g.name, g.direction, g.group_photo_url AS "groupPhoto", g.youtube_url AS "youtubeUrl"
+    FROM music_groups g WHERE g.deleted_at IS NULL ORDER BY g.id`);
+  const fingerprint = JSON.stringify(rows.map(({ id, youtubeUrl }) => [id, youtubeUrl]));
+  if (youtubeRankingCache?.fingerprint === fingerprint && youtubeRankingCache.expiresAt > Date.now()) return youtubeRankingCache.value;
+  if (youtubeRankingRequest?.fingerprint !== fingerprint) {
+    const promise = loadYoutubeRanking(rows).then((value) => {
+      if (value.status !== 'unavailable') {
+        youtubeRankingCache = { fingerprint, value, expiresAt: Date.now() + YOUTUBE_CACHE_TTL_MS };
+      }
+      return value;
+    }).finally(() => {
+      if (youtubeRankingRequest?.fingerprint === fingerprint) youtubeRankingRequest = null;
+    });
+    youtubeRankingRequest = { fingerprint, promise };
+  }
+  return youtubeRankingRequest.promise;
+}
 
 async function serveFrontend(request, response, url) {
   if (
@@ -91,8 +169,8 @@ const routes = new Map([
         ORDER BY gm.start_date DESC NULLS LAST LIMIT 1), '') AS role,
       COALESCE((SELECT json_agg(json_build_object('groupId',gm.group_id,'role',gm.role,'startDate',gm.start_date,'endDate',gm.end_date)
         ORDER BY gm.start_date NULLS FIRST, gm.id) FROM group_memberships gm WHERE gm.idol_id=i.id), '[]'::json) AS memberships,
-      COALESCE((SELECT json_agg(json_build_object('agencyId',ia.agency_id,'relationshipType',ia.relationship_type,'startDate',ia.start_date,'endDate',ia.end_date)
-        ORDER BY ia.start_date NULLS FIRST, ia.id) FROM idol_agencies ia WHERE ia.idol_id=i.id), '[]'::json) AS "agencyRelationships",
+      COALESCE((SELECT json_agg(json_build_object('agencyId',ia.agency_id,'agencyName',a.name,'relationshipType',ia.relationship_type,'context',ia.context,'startDate',ia.start_date,'endDate',ia.end_date)
+        ORDER BY ia.start_date NULLS FIRST, ia.id) FROM idol_agencies ia JOIN agencies a ON a.id=ia.agency_id WHERE ia.idol_id=i.id), '[]'::json) AS "agencyRelationships",
       i.birthday, i.country, i.bio, i.debut, i.status, i.photo_url AS photo,
       i.youtube_url AS "youtubeUrl", i.instagram_url AS "instagramUrl", i.tiktok_url AS "tiktokUrl",
       i.catalog_photo_url AS "catalogPhoto", i.photo_position_x AS "photoPositionX",
@@ -125,17 +203,17 @@ const routes = new Map([
         WHERE ga.group_id = g.id AND ga.end_date IS NULL), '') AS agency,
       COALESCE((SELECT json_agg(json_build_object(
         'year', COALESCE(a.release_year, to_char(a.release_date, 'YYYY'), ''),
-        'title', a.title, 'releaseDate', to_char(a.release_date, 'YYYY-MM-DD'), 'image', a.cover_image_url,
+        'title', a.title, 'releaseDate', to_char(a.release_date, 'YYYY-MM-DD'), 'image', a.cover_image_url, 'sourceUrl', a.source_url,
         'description', a.description,
         'tracks', COALESCE((SELECT json_agg(t.title ORDER BY t.track_number) FROM tracks t WHERE t.album_id = a.id), '[]'::json),
         'memberIds', COALESCE((SELECT json_agg(ac.idol_id) FROM album_credits ac WHERE ac.album_id = a.id), '[]'::json)
       ) ORDER BY a.release_date NULLS LAST, a.title)
         FROM album_groups ag JOIN albums a ON a.id = ag.album_id
-        WHERE ag.group_id = g.id AND a.deleted_at IS NULL), '[]'::json) AS discography
+        WHERE ag.group_id = g.id AND ag.relationship_type IN ('group_release', 'collaboration') AND a.deleted_at IS NULL), '[]'::json) AS discography
     FROM music_groups g WHERE g.deleted_at IS NULL ORDER BY lower(g.name)
   `],
   ['/api/agencies', `SELECT a.id,a.name,a.country,a.website,a.description,
-    COALESCE((SELECT json_agg(json_build_object('id',i.id,'name',i.name,'relationshipType',ia.relationship_type,'startDate',ia.start_date,'endDate',ia.end_date) ORDER BY ia.start_date DESC NULLS LAST,i.name)
+    COALESCE((SELECT json_agg(json_build_object('id',i.id,'name',i.name,'relationshipType',ia.relationship_type,'context',ia.context,'startDate',ia.start_date,'endDate',ia.end_date) ORDER BY ia.start_date DESC NULLS LAST,i.name)
       FROM idol_agencies ia JOIN idols i ON i.id=ia.idol_id WHERE ia.agency_id=a.id AND i.deleted_at IS NULL),'[]'::json) AS idols,
     COALESCE((SELECT json_agg(json_build_object('id',g.id,'name',g.name,'relationshipType',ga.relationship_type,'startDate',ga.start_date,'endDate',ga.end_date) ORDER BY ga.start_date DESC NULLS LAST,g.name)
       FROM group_agencies ga JOIN music_groups g ON g.id=ga.group_id WHERE ga.agency_id=a.id AND g.deleted_at IS NULL),'[]'::json) AS groups
@@ -146,7 +224,8 @@ const routes = new Map([
       a.album_type AS type, a.cover_image_url AS "coverImage", a.source_url AS "sourceUrl",
       COALESCE((SELECT json_agg(ag.group_id) FROM album_groups ag WHERE ag.album_id=a.id), '[]'::json) AS "groupIds",
       COALESCE((SELECT json_agg(ac.idol_id) FROM album_credits ac WHERE ac.album_id=a.id), '[]'::json) AS "idolIds",
-      COALESCE((SELECT json_object_agg(ac.idol_id,ac.credit_role) FROM album_credits ac WHERE ac.album_id=a.id), '{}'::json) AS "idolCreditRoles"
+      COALESCE((SELECT json_object_agg(ac.idol_id,ac.credit_role) FROM album_credits ac WHERE ac.album_id=a.id), '{}'::json) AS "idolCreditRoles",
+      COALESCE((SELECT json_agg(t.title ORDER BY t.track_number) FROM tracks t WHERE t.album_id=a.id), '[]'::json) AS tracks
     FROM albums a WHERE a.deleted_at IS NULL ORDER BY a.release_date DESC NULLS LAST, lower(a.title)
   `],
   ['/api/news', `
@@ -178,15 +257,52 @@ function readCookie(request, name) {
   return pair ? decodeURIComponent(pair.slice(name.length + 1)) : null;
 }
 
-function getSession(request) {
+function hashToken(token) {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function sessionCookie(token, maxAgeSeconds = SESSION_TTL_MS / 1000) {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  return `idolverse_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}${secure}`;
+}
+
+function authFlowCookie(name, value, maxAgeSeconds = 600) {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  return `${name}=${encodeURIComponent(value)}; HttpOnly; SameSite=Lax; Path=/api/auth/google; Max-Age=${maxAgeSeconds}${secure}`;
+}
+
+function clearAuthFlowCookies() {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  return [
+    `idolverse_google_state=; HttpOnly; SameSite=Lax; Path=/api/auth/google; Max-Age=0${secure}`,
+    `idolverse_google_verifier=; HttpOnly; SameSite=Lax; Path=/api/auth/google; Max-Age=0${secure}`,
+  ];
+}
+
+function appUrl(path = '/') {
+  return new URL(path, process.env.APP_URL || 'http://localhost:5173').toString();
+}
+
+async function createSession(sessionUser) {
+  const token = randomBytes(32).toString('base64url');
+  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+  await pool.query('DELETE FROM auth_sessions WHERE expires_at <= now()');
+  await pool.query(`INSERT INTO auth_sessions (token_hash,user_id,email,display_name,role,expires_at)
+    VALUES ($1,$2,$3,$4,$5,$6)`, [hashToken(token), sessionUser.userId || null, sessionUser.email, sessionUser.name, sessionUser.role, expiresAt]);
+  return { token, cookie: sessionCookie(token) };
+}
+
+async function getSession(request) {
   const token = readCookie(request, 'idolverse_session');
-  const session = token ? sessions.get(token) : null;
-  if (!session) return null;
-  if (session.expiresAt <= Date.now()) {
-    sessions.delete(token);
-    return null;
-  }
-  return session;
+  if (!token) return null;
+  const { rows } = await pool.query(`SELECT s.user_id AS "userId",s.email,s.display_name AS name,s.role
+    FROM auth_sessions s LEFT JOIN users u ON u.id=s.user_id
+    WHERE s.token_hash=$1 AND s.expires_at>now()
+      AND (s.user_id IS NULL OR (u.disabled_at IS NULL AND u.email_verified_at IS NOT NULL))
+    LIMIT 1`, [hashToken(token)]);
+  if (rows[0]) return rows[0];
+  await pool.query('DELETE FROM auth_sessions WHERE token_hash=$1', [hashToken(token)]);
+  return null;
 }
 
 function makePasswordHash(password) {
@@ -200,6 +316,81 @@ function verifyPassword(password, encodedHash) {
   const expected = Buffer.from(hash, 'base64url');
   const actual = scryptSync(password, Buffer.from(salt, 'base64url'), expected.length);
   return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+async function sendVerificationEmail(email, token) {
+  const verificationUrl = appUrl(`/verify-email?token=${encodeURIComponent(token)}`);
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey || !process.env.AUTH_EMAIL_FROM) {
+    if (process.env.NODE_ENV === 'production') {
+      console.error('Email verification is not configured: RESEND_API_KEY and AUTH_EMAIL_FROM are required.');
+      return { sent: false };
+    }
+    console.info(`Local email verification link for ${email}: ${verificationUrl}`);
+    return { sent: false, localPreviewUrl: verificationUrl };
+  }
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from,
+        to: [email],
+        subject: 'Подтвердите адрес электронной почты — IDOLVERSE',
+        html: `<p>Здравствуйте!</p><p>Чтобы подтвердить email для IDOLVERSE, нажмите кнопку:</p><p><a href="${verificationUrl}">Подтвердить email</a></p><p>Ссылка действует 24 часа. Если вы не создавали аккаунт, просто проигнорируйте это письмо.</p>`,
+        text: `Подтвердите email для IDOLVERSE: ${verificationUrl}\n\nСсылка действует 24 часа. Если вы не создавали аккаунт, проигнорируйте это письмо.`,
+      }),
+    });
+    if (!response.ok) {
+      console.error('Verification email delivery failed with status:', response.status);
+      return { sent: false };
+    }
+    return { sent: true };
+  } catch (error) {
+    console.error('Verification email delivery failed:', error.message);
+    return { sent: false };
+  }
+}
+
+async function issueEmailVerification(userId, email) {
+  const recent = await pool.query(`SELECT created_at FROM email_verification_tokens
+    WHERE user_id=$1 AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1`, [userId]);
+  if (recent.rows[0] && Date.now() - new Date(recent.rows[0].created_at).getTime() < 60_000) {
+    return { sent: false, throttled: true };
+  }
+
+  const token = randomBytes(32).toString('base64url');
+  const tokenHash = hashToken(token);
+  await pool.query('DELETE FROM email_verification_tokens WHERE user_id=$1 AND consumed_at IS NULL', [userId]);
+  await pool.query(`INSERT INTO email_verification_tokens (token_hash,user_id,expires_at)
+    VALUES ($1,$2,$3)`, [tokenHash, userId, new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS)]);
+  const delivery = await sendVerificationEmail(email, token);
+  if (!delivery.sent && !delivery.localPreviewUrl) await pool.query('DELETE FROM email_verification_tokens WHERE token_hash=$1', [tokenHash]);
+  return { ...delivery, throttled: false };
+}
+
+async function verifyEmailToken(token) {
+  if (typeof token !== 'string' || token.length < 32 || token.length > 200) return false;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query(`SELECT user_id FROM email_verification_tokens
+      WHERE token_hash=$1 AND consumed_at IS NULL AND expires_at>now() FOR UPDATE`, [hashToken(token)]);
+    const userId = result.rows[0]?.user_id;
+    if (!userId) {
+      await client.query('ROLLBACK');
+      return false;
+    }
+    await client.query('UPDATE email_verification_tokens SET consumed_at=now() WHERE token_hash=$1', [hashToken(token)]);
+    await client.query('UPDATE users SET email_verified_at=COALESCE(email_verified_at,now()),updated_at=now() WHERE id=$1', [userId]);
+    await client.query('COMMIT');
+    return true;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 async function readJsonBody(request) {
@@ -235,6 +426,10 @@ async function findAgency(client, name) {
   const found = await client.query('SELECT id FROM agencies WHERE lower(name) = lower($1) AND deleted_at IS NULL LIMIT 1', [cleanName]);
   if (!found.rowCount) throw new Error(`Компания «${cleanName}» не найдена в каталоге`);
   return found.rows[0].id;
+}
+
+function splitAgencyNames(value) {
+  return [...new Set((value || '').split(/\s*(?:\/|,)\s*/).map((name) => name.trim()).filter(Boolean))];
 }
 
 async function saveIdol(client, id, item) {
@@ -287,7 +482,7 @@ async function saveIdol(client, id, item) {
     if (textOrNull(relation.startDate) && !isValidIsoDate(relation.startDate)) throw new Error('Проверьте дату начала договора');
     if (textOrNull(relation.endDate) && !isValidIsoDate(relation.endDate)) throw new Error('Проверьте дату окончания договора');
     if (relation.startDate && relation.endDate && relation.endDate < relation.startDate) throw new Error('Дата окончания договора раньше даты начала');
-    if (!['management','label','distribution','exclusive','solo','other'].includes(relation.relationshipType)) throw new Error('Выберите допустимый тип связи с компанией');
+    if (!['management','label','distribution','exclusive','solo','group_activity','other'].includes(relation.relationshipType)) throw new Error('Выберите допустимый тип связи с компанией');
   }
   for (const key of new Set(agencyRelations.map((relation)=>relation.agencyId))) {
     const periods=agencyRelations.filter((relation)=>relation.agencyId===key).sort((a,b)=>(a.startDate||'0000-00-00').localeCompare(b.startDate||'0000-00-00'));
@@ -295,8 +490,8 @@ async function saveIdol(client, id, item) {
     for(let i=1;i<periods.length;i++) if(!periods[i-1].endDate || periods[i].startDate<=periods[i-1].endDate) throw new Error('Периоды отношений с одной компанией пересекаются');
   }
   await client.query('DELETE FROM idol_agencies WHERE idol_id=$1',[id]);
-  for (const relation of agencyRelations) await client.query(`INSERT INTO idol_agencies (id,idol_id,agency_id,relationship_type,start_date,end_date)
-    VALUES ($1,$2,$3,$4,$5,$6)`,[`idol-agency-${randomUUID()}`,id,relation.agencyId,relation.relationshipType,textOrNull(relation.startDate),textOrNull(relation.endDate)]);
+  for (const relation of agencyRelations) await client.query(`INSERT INTO idol_agencies (id,idol_id,agency_id,relationship_type,context,start_date,end_date)
+    VALUES ($1,$2,$3,$4,$5,$6,$7)`,[`idol-agency-${randomUUID()}`,id,relation.agencyId,relation.relationshipType,textOrNull(relation.context),textOrNull(relation.startDate),textOrNull(relation.endDate)]);
 }
 
 async function saveGroup(client, id, item) {
@@ -334,9 +529,10 @@ async function saveGroup(client, id, item) {
     numberOrNull(item.groupCardPhotoPositionY), numberOrNull(item.groupCardPhotoScale),
     JSON.stringify(names), JSON.stringify(milestones), JSON.stringify(groupGallery)]);
 
-  const agencyId = await findAgency(client, item.agency);
-  if (agencyId) {
-    await client.query('UPDATE group_agencies SET end_date=current_date WHERE group_id=$1 AND end_date IS NULL AND agency_id <> $2', [id, agencyId]);
+  const agencyIds = [];
+  for (const agencyName of splitAgencyNames(item.agency)) agencyIds.push(await findAgency(client, agencyName));
+  await client.query('UPDATE group_agencies SET end_date=current_date WHERE group_id=$1 AND end_date IS NULL AND NOT (agency_id = ANY($2::text[]))', [id, agencyIds]);
+  for (const agencyId of agencyIds) {
     const current = await client.query('SELECT id FROM group_agencies WHERE group_id=$1 AND agency_id=$2 AND end_date IS NULL LIMIT 1', [id, agencyId]);
     if (!current.rowCount) await client.query(`INSERT INTO group_agencies (id, group_id, agency_id, relationship_type, start_date)
       VALUES ($1,$2,$3,'management',current_date)`, [`group-agency-${randomUUID()}`, id, agencyId]);
@@ -467,6 +663,133 @@ const server = createServer(async (request, response) => {
     return;
   }
 
+  if (request.method === 'GET' && url.pathname === '/api/auth/google/start') {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+    const redirectUri = process.env.GOOGLE_REDIRECT_URI || appUrl('/api/auth/google/callback');
+    if (!clientId || !clientSecret) {
+      response.writeHead(302, { Location: appUrl('/?authError=google_not_configured'), 'Cache-Control': 'no-store' });
+      response.end();
+      return;
+    }
+    const state = randomBytes(32).toString('base64url');
+    const verifier = randomBytes(48).toString('base64url');
+    const challenge = createHash('sha256').update(verifier).digest('base64url');
+    const authorizationUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+    authorizationUrl.search = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: 'code',
+      scope: 'openid email profile',
+      state,
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+      prompt: 'select_account',
+    }).toString();
+    response.writeHead(302, {
+      Location: authorizationUrl.toString(),
+      'Cache-Control': 'no-store',
+      'Set-Cookie': [authFlowCookie('idolverse_google_state', state), authFlowCookie('idolverse_google_verifier', verifier)],
+    });
+    response.end();
+    return;
+  }
+
+  if (request.method === 'GET' && url.pathname === '/api/auth/google/callback') {
+    const clearCookies = clearAuthFlowCookies();
+    try {
+      const stateCookie = readCookie(request, 'idolverse_google_state');
+      const verifier = readCookie(request, 'idolverse_google_verifier');
+      const state = url.searchParams.get('state');
+      const code = url.searchParams.get('code');
+      if (url.searchParams.has('error') || !stateCookie || !state || state !== stateCookie || !verifier || !code) {
+        response.writeHead(302, { Location: appUrl('/?authError=google_login_failed'), 'Cache-Control': 'no-store', 'Set-Cookie': clearCookies });
+        response.end();
+        return;
+      }
+
+      const redirectUri = process.env.GOOGLE_REDIRECT_URI || appUrl('/api/auth/google/callback');
+      const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          client_id: process.env.GOOGLE_CLIENT_ID || '',
+          client_secret: process.env.GOOGLE_CLIENT_SECRET || '',
+          code,
+          code_verifier: verifier,
+          grant_type: 'authorization_code',
+          redirect_uri: redirectUri,
+        }),
+      });
+      const tokens = await tokenResponse.json();
+      if (!tokenResponse.ok || !tokens.access_token) throw new Error('Google token exchange failed');
+
+      const profileResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+        headers: { Authorization: `Bearer ${tokens.access_token}` },
+      });
+      const profile = await profileResponse.json();
+      if (!profileResponse.ok || !profile.sub || !profile.email || !(profile.email_verified === true || profile.email_verified === 'true')) {
+        throw new Error('Google did not return a verified email');
+      }
+      const email = String(profile.email).trim().toLowerCase();
+      const googleEmailIsAuthoritative = email.endsWith('@gmail.com') || Boolean(profile.hd);
+      if (!googleEmailIsAuthoritative) {
+        response.writeHead(302, { Location: appUrl('/?authError=google_email_unverified'), 'Cache-Control': 'no-store', 'Set-Cookie': clearCookies });
+        response.end();
+        return;
+      }
+      if (email === String(process.env.ADMIN_EMAIL || '').trim().toLowerCase()) {
+        throw new Error('Admin accounts must use the admin password login');
+      }
+
+      const client = await pool.connect();
+      let sessionUser;
+      try {
+        await client.query('BEGIN');
+        let accountResult = await client.query(`SELECT id,email,display_name,role,google_sub,disabled_at
+          FROM users WHERE google_sub=$1 LIMIT 1 FOR UPDATE`, [profile.sub]);
+        if (!accountResult.rows[0]) {
+          accountResult = await client.query(`SELECT id,email,display_name,role,google_sub,disabled_at
+            FROM users WHERE lower(email)=lower($1) LIMIT 1 FOR UPDATE`, [email]);
+        }
+        let account = accountResult.rows[0];
+        if (account?.disabled_at) throw new Error('This account is disabled');
+        if (account?.google_sub && account.google_sub !== profile.sub) throw new Error('This email is already linked to another Google account');
+        if (account) {
+          const updated = await client.query(`UPDATE users SET google_sub=$2,
+            email_verified_at=COALESCE(email_verified_at,now()),updated_at=now()
+            WHERE id=$1 RETURNING id,email,display_name AS name,role`, [account.id, profile.sub]);
+          sessionUser = { userId: updated.rows[0].id, email: updated.rows[0].email, name: updated.rows[0].name, role: updated.rows[0].role };
+        } else {
+          const displayName = String(profile.name || email.split('@')[0]).slice(0, 80);
+          const inserted = await client.query(`INSERT INTO users (id,email,password_hash,google_sub,display_name,role,email_verified_at)
+            VALUES ($1,$2,NULL,$3,$4,'user',now()) RETURNING id,email,display_name AS name,role`,
+          [`user-${randomUUID()}`, email, profile.sub, displayName]);
+          sessionUser = { userId: inserted.rows[0].id, email: inserted.rows[0].email, name: inserted.rows[0].name, role: inserted.rows[0].role };
+        }
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+
+      const session = await createSession(sessionUser);
+      response.writeHead(302, {
+        Location: appUrl('/favorites'),
+        'Cache-Control': 'no-store',
+        'Set-Cookie': [...clearCookies, session.cookie],
+      });
+      response.end();
+    } catch (error) {
+      console.error('Google sign-in failed:', error.message);
+      response.writeHead(302, { Location: appUrl('/?authError=google_login_failed'), 'Cache-Control': 'no-store', 'Set-Cookie': clearCookies });
+      response.end();
+    }
+    return;
+  }
+
   if (request.method === 'POST' && url.pathname === '/api/auth/register') {
     try {
       const body=await readJsonBody(request);
@@ -481,13 +804,44 @@ const server = createServer(async (request, response) => {
         VALUES ($1,$2,$3,$4,'user') RETURNING id,email,display_name AS "displayName",role`,
       [`user-${randomUUID()}`,email,makePasswordHash(password),displayName]);
       const user=result.rows[0];
-      const token=randomBytes(32).toString('base64url');
-      sessions.set(token,{userId:user.id,email:user.email,name:user.displayName,role:user.role,expiresAt:Date.now()+SESSION_TTL_MS});
-      const secure=process.env.NODE_ENV==='production'?'; Secure':'';
-      sendJson(response,201,user,{'Set-Cookie':`idolverse_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_TTL_MS/1000}${secure}`});
+      const verification = await issueEmailVerification(user.id, user.email);
+      sendJson(response,201,{needsEmailVerification:true,email:user.email,emailSent:verification.sent,localPreviewUrl:verification.localPreviewUrl});
     } catch(error) {
       const duplicate=error.code==='23505';
       sendJson(response,duplicate?409:400,{error:duplicate?'Аккаунт с таким email уже существует':error.message||'Не удалось создать аккаунт'});
+    }
+    return;
+  }
+
+  if (request.method === 'POST' && url.pathname === '/api/auth/resend-verification') {
+    try {
+      const body = await readJsonBody(request);
+      const email = String(body.email || '').trim().toLowerCase();
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        const { rows } = await pool.query(`SELECT id,email FROM users
+          WHERE lower(email)=lower($1) AND email_verified_at IS NULL AND disabled_at IS NULL LIMIT 1`, [email]);
+        if (rows[0]) await issueEmailVerification(rows[0].id, rows[0].email);
+      }
+      sendJson(response,200,{ok:true,message:'Если аккаунт ожидает подтверждения, мы отправили письмо.'});
+    } catch (error) {
+      console.error('Email verification resend failed:', error.message);
+      sendJson(response,503,{error:'Не удалось отправить письмо. Попробуйте позже.'});
+    }
+    return;
+  }
+
+  if (request.method === 'POST' && url.pathname === '/api/auth/verify-email') {
+    try {
+      const body = await readJsonBody(request);
+      const verified = await verifyEmailToken(body.token);
+      if (!verified) {
+        sendJson(response,400,{error:'Ссылка недействительна или срок её действия истёк. Запросите новое письмо.'});
+        return;
+      }
+      sendJson(response,200,{ok:true});
+    } catch (error) {
+      console.error('Email verification failed:', error.message);
+      sendJson(response,503,{error:'Не удалось подтвердить email. Попробуйте позже.'});
     }
     return;
   }
@@ -501,21 +855,23 @@ const server = createServer(async (request, response) => {
       if(normalizedEmail===String(process.env.ADMIN_EMAIL||'').trim().toLowerCase() && process.env.ADMIN_EMAIL && verifyPassword(rawPassword,process.env.ADMIN_PASSWORD_HASH)) {
         sessionUser={email:process.env.ADMIN_EMAIL,name:'Администратор',role:'admin',userId:null};
       } else {
-        const {rows}=await pool.query('SELECT id,email,display_name,role,password_hash FROM users WHERE lower(email)=lower($1) AND disabled_at IS NULL LIMIT 1',[normalizedEmail]);
+        const {rows}=await pool.query('SELECT id,email,display_name,role,password_hash,email_verified_at FROM users WHERE lower(email)=lower($1) AND disabled_at IS NULL LIMIT 1',[normalizedEmail]);
         const user=rows[0];
-        if(user && verifyPassword(rawPassword,user.password_hash)) sessionUser={userId:user.id,email:user.email,name:user.display_name,role:user.role};
+        if(user && verifyPassword(rawPassword,user.password_hash)) {
+          if (!user.email_verified_at) {
+            sendJson(response,403,{code:'EMAIL_NOT_VERIFIED',error:'Подтвердите email по ссылке из письма перед входом.'});
+            return;
+          }
+          sessionUser={userId:user.id,email:user.email,name:user.display_name,role:user.role};
+        }
       }
       if (!sessionUser) {
         sendJson(response, 401, { error: 'Неверная почта или пароль' });
         return;
       }
 
-      const token = randomBytes(32).toString('base64url');
-      sessions.set(token, { ...sessionUser, expiresAt: Date.now() + SESSION_TTL_MS });
-      const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-      sendJson(response, 200, sessionUser, {
-        'Set-Cookie': `idolverse_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_TTL_MS / 1000}${secure}`,
-      });
+      const session = await createSession(sessionUser);
+      sendJson(response, 200, sessionUser, { 'Set-Cookie': session.cookie });
     } catch {
       sendJson(response, 400, { error: 'Некорректный запрос' });
     }
@@ -524,15 +880,16 @@ const server = createServer(async (request, response) => {
 
   if (request.method === 'POST' && url.pathname === '/api/auth/logout') {
     const token = readCookie(request, 'idolverse_session');
-    if (token) sessions.delete(token);
+    if (token) await pool.query('DELETE FROM auth_sessions WHERE token_hash=$1',[hashToken(token)]);
+    const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
     sendJson(response, 200, { ok: true }, {
-      'Set-Cookie': 'idolverse_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0',
+      'Set-Cookie': `idolverse_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`,
     });
     return;
   }
 
   if (request.method === 'GET' && url.pathname === '/api/auth/me') {
-    const session = getSession(request);
+    const session = await getSession(request);
     if (!session) {
       sendJson(response, 401, { error: 'Требуется вход' });
       return;
@@ -542,7 +899,7 @@ const server = createServer(async (request, response) => {
   }
 
   if(url.pathname.startsWith('/api/notifications')) {
-    const session=getSession(request);
+    const session=await getSession(request);
     if(!session || session.role!=='user') { sendJson(response,401,{error:'Войдите в аккаунт пользователя'}); return; }
     if(url.pathname==='/api/notifications/preferences' && request.method==='GET') {
       try { const result=await pool.query('SELECT in_site_enabled AS "inSiteEnabled" FROM user_notification_preferences WHERE user_id=$1',[session.userId]); sendJson(response,200,{inSiteEnabled:result.rows[0]?.inSiteEnabled??true}); }
@@ -594,7 +951,7 @@ const server = createServer(async (request, response) => {
   }
 
   if (url.pathname === '/api/favorites') {
-    const session=getSession(request);
+    const session=await getSession(request);
     if(!session || session.role!=='user') { sendJson(response,401,{error:'Войдите в аккаунт пользователя'}); return; }
     if(request.method==='GET') {
       try {
@@ -623,7 +980,7 @@ const server = createServer(async (request, response) => {
   }
   const favoriteRoute=url.pathname.match(/^\/api\/favorites\/(idol|group|agency)\/([^/]+)$/);
   if(favoriteRoute && request.method==='DELETE') {
-    const session=getSession(request);
+    const session=await getSession(request);
     if(!session || session.role!=='user') { sendJson(response,401,{error:'Войдите в аккаунт пользователя'}); return; }
     const config={idol:['user_favorite_idols','idol_id'],group:['user_favorite_groups','group_id'],agency:['user_favorite_agencies','agency_id']}[favoriteRoute[1]];
     try { await pool.query(`DELETE FROM ${config[0]} WHERE user_id=$1 AND ${config[1]}=$2`,[session.userId,decodeURIComponent(favoriteRoute[2])]); sendJson(response,200,{ok:true}); }
@@ -653,7 +1010,7 @@ const server = createServer(async (request, response) => {
   }
 
   if (url.pathname.startsWith('/api/admin/')) {
-    const session = getSession(request);
+    const session = await getSession(request);
     if (!session || session.role!=='admin') {
       sendJson(response, 401, { error: 'Требуется вход администратора' });
       return;
@@ -773,6 +1130,37 @@ const server = createServer(async (request, response) => {
         code: error.code || 'NO_CODE',
         detail: error.message,
       });
+    }
+    return;
+  }
+
+  if (request.method === 'GET' && url.pathname === '/api/rankings/youtube') {
+    try {
+      const ranking = await getYoutubeRanking();
+      sendJson(response, 200, ranking, { 'Cache-Control': 'no-store' });
+    } catch (error) {
+      console.error('YouTube ranking refresh failed:', error.message);
+      sendJson(response, 503, { status: 'unavailable', items: [] });
+    }
+    return;
+  }
+
+  if (request.method === 'GET' && url.pathname === '/api/rankings/idols') {
+    try {
+      const { rows } = await pool.query(`
+        SELECT i.id, i.name, i.direction, COALESCE(i.catalog_photo_url, i.photo_url) AS photo,
+          COUNT(f.user_id)::int AS votes
+        FROM idols i
+        JOIN user_favorite_idols f ON f.idol_id = i.id
+        WHERE i.deleted_at IS NULL
+        GROUP BY i.id
+        ORDER BY COUNT(f.user_id) DESC, lower(i.name)
+        LIMIT 10
+      `);
+      sendJson(response, 200, { status: rows.length ? 'ready' : 'empty', items: rows }, { 'Cache-Control': 'no-store' });
+    } catch (error) {
+      console.error('Idol ranking load failed:', error.code || 'NO_CODE');
+      sendJson(response, 503, { status: 'unavailable', items: [] });
     }
     return;
   }

@@ -84,6 +84,7 @@ CREATE TABLE idol_agencies (
   idol_id text NOT NULL REFERENCES idols(id),
   agency_id text NOT NULL REFERENCES agencies(id),
   relationship_type text NOT NULL DEFAULT 'management',
+  context text,
   start_date date,
   end_date date,
   CHECK (end_date IS NULL OR start_date IS NULL OR end_date >= start_date),
@@ -197,7 +198,8 @@ CREATE TABLE news_albums (
 CREATE TABLE users (
   id text PRIMARY KEY,
   email text NOT NULL,
-  password_hash text NOT NULL,
+  password_hash text,
+  google_sub text UNIQUE,
   display_name text NOT NULL,
   role text NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
   email_verified_at timestamptz,
@@ -206,6 +208,26 @@ CREATE TABLE users (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX users_email_lower_idx ON users (lower(email));
+
+CREATE TABLE email_verification_tokens (
+  token_hash text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL,
+  consumed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX email_verification_user_idx ON email_verification_tokens (user_id, created_at DESC);
+
+CREATE TABLE auth_sessions (
+  token_hash text PRIMARY KEY,
+  user_id text REFERENCES users(id) ON DELETE CASCADE,
+  email text NOT NULL,
+  display_name text NOT NULL,
+  role text NOT NULL CHECK (role IN ('user', 'admin')),
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX auth_sessions_expiry_idx ON auth_sessions (expires_at);
 
 -- Separate favorite tables retain real foreign keys to each target type.
 CREATE TABLE user_favorite_idols (

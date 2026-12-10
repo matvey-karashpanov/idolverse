@@ -9,11 +9,12 @@ import { ImageLightbox } from '../components/ImageLightbox';
 import { assetUrl } from '../utils/assetUrl';
 import { getPhotoCropStyle } from '../utils/photoCrop';
 import { FavoriteToggle } from '../components/FavoriteToggle';
-import { AgencyNameLinks } from '../components/AgencyNameLinks';
+import { IdolAgencyLinks } from '../components/AgencyNameLinks';
 import { OfficialLinks } from '../components/OfficialLinks';
+import { formatDisplayDate } from '../utils/formatDisplayDate';
 
-type IdolAlbum = { year: string; title: string; releaseDate?: string; image?: string; description?: string; tracks?: string[]; memberIds?: string[] };
-type CatalogAlbum = { id: string; title: string; year?: string; releaseDate?: string; coverImage?: string; description?: string; groupIds?: string[]; idolIds?: string[] };
+type IdolAlbum = { year: string; title: string; releaseDate?: string; image?: string; description?: string; tracks?: string[]; memberIds?: string[]; sourceUrl?: string };
+type CatalogAlbum = { id: string; title: string; year?: string; releaseDate?: string; coverImage?: string; description?: string; groupIds?: string[]; idolIds?: string[]; tracks?: string[]; sourceUrl?: string };
 
 export function IdolDetailPage() {
   const { id } = useParams();
@@ -33,11 +34,11 @@ export function IdolDetailPage() {
   useEffect(() => { void fetch('/api/albums').then(response => response.ok ? response.json() : []).then(setCatalogAlbums).catch(() => undefined); }, []);
   const artistGroups = groups.filter(group => (idol?.group ?? '').split(',').some(name => name.trim().toLowerCase() === group.name.toLowerCase()));
   const groupAlbumItems: IdolAlbum[] = artistGroups.flatMap(group => group.discography
-    .filter(album => !album.memberIds || album.memberIds.includes(idol?.id ?? '')));
+    .filter(album => !album.memberIds?.length || album.memberIds.includes(idol?.id ?? '')));
   const catalogAlbumItems: IdolAlbum[] = catalogAlbums
     .filter(album => album.idolIds?.includes(idol?.id ?? '') ||
       (Boolean(album.groupIds?.some(groupId => artistGroups.some(group => group.id === groupId))) && !(album.idolIds?.length)))
-    .map(album => ({title:album.title,year:album.year||album.releaseDate?.slice(0,4)||'',releaseDate:album.releaseDate,image:album.coverImage,description:album.description}));
+    .map(album => ({title:album.title,year:album.year||album.releaseDate?.slice(0,4)||'',releaseDate:album.releaseDate,image:album.coverImage,description:album.description,tracks:album.tracks,sourceUrl:album.sourceUrl}));
   const albumItems: IdolAlbum[] = [...new Map([...groupAlbumItems,...catalogAlbumItems].map(album=>[album.title.toLocaleLowerCase(),album])).values()]
     .sort((a,b) => (b.releaseDate ?? b.year).replace(/\./g,'-').localeCompare((a.releaseDate ?? a.year).replace(/\./g,'-')));
   const relatedGroupIds = new Set(artistGroups.filter(group =>
@@ -68,10 +69,15 @@ export function IdolDetailPage() {
         <div className="profile-facts">
           <div><CalendarDays/><span>Дата рождения</span><strong>{idol.birthday}</strong></div>
           <div><Globe2/><span>Место рождения</span><strong>{idol.country}</strong></div>
-          <div><Building2/><span>Агентство</span><strong><AgencyNameLinks name={idol.agency}/></strong></div>
+          <div><Building2/><span>Агентство</span><strong><IdolAgencyLinks name={idol.agency} relationships={idol.agencyRelationships} groupName={idol.group}/></strong></div>
           <div><Users/><span>Группа</span><strong>{artistGroups.length ? artistGroups.map(group=><Link key={group.id} to={`/groups/${group.id}`}>{group.name}</Link>) : 'Сольный проект'}</strong></div>
           <div><Music2/><span>Позиция</span><strong>{idol.role}</strong></div>
         </div>
+      </section>
+
+      <section className="profile-section profile-biography">
+        <div className="profile-section-heading"><h2>Биография</h2></div>
+        <p>{idol.bio}</p>
       </section>
 
       <RelatedNewsCarousel items={relatedNews} />
@@ -107,7 +113,7 @@ function ProfileCarousel({ title, items, onAlbumClick }: { title: string; items:
         {items.map(item => <article className="profile-timeline-card album-clickable" key={`${item.releaseDate ?? item.year}-${item.title}`}>
           <button className="album-card-button" type="button" onClick={()=>onAlbumClick?.(item)} aria-label={`Открыть альбом ${item.title}`}>
             <div className={`profile-card-art ${item.image ? 'has-album-cover' : ''}`}>{item.image ? <img onLoad={(event) => event.currentTarget.classList.add("is-loaded")} onError={(event) => event.currentTarget.classList.add("is-error")} loading="lazy" decoding="async" className="album-cover-foreground" src={item.image} alt={`Обложка ${item.title}`}/> : <><Music2 size={25}/><span>ОБЛОЖКА АЛЬБОМА</span></>}</div>
-            <div className="profile-card-caption"><strong>{item.releaseDate ?? item.year}</strong><span>{item.title}</span></div>
+            <div className="profile-card-caption"><strong>{formatDisplayDate(item.releaseDate ?? item.year)}</strong><span>{item.title}</span></div>
           </button>
         </article>)}
       </div>
@@ -129,10 +135,10 @@ function IdolAlbumModal({album,onClose}:{album:IdolAlbum;onClose:()=>void}) {
       <div className="album-modal-content">
         <span className="album-modal-eyebrow">{idolGroupLabel(album)} · ДИСКОГРАФИЯ</span>
         <h2 id="idol-album-title">{album.title}</h2>
-        <div className="album-modal-meta"><span>Год выпуска</span><strong>{album.releaseDate ?? album.year}</strong></div>
+        <div className="album-modal-meta"><span>Дата релиза</span><strong>{formatDisplayDate(album.releaseDate ?? album.year)}</strong></div>
         <h3>Описание альбома</h3><p>{album.description ?? 'Подробная информация об этом релизе будет добавлена позже.'}</p>
         {album.tracks && <><h3>Трек-лист</h3><ol className="album-tracklist">{album.tracks.map((track,index)=><li key={`${track}-${index}`}><span>{String(index+1).padStart(2,'0')}</span>{track}</li>)}</ol></>}
-        <a className="album-source-link" href="https://pledis.co.kr/ko/artist/detail/seventeen/discography/" target="_blank" rel="noreferrer">Источник: PLEDIS Entertainment ↗</a>
+        {album.sourceUrl && <a className="album-source-link" href={album.sourceUrl} target="_blank" rel="noreferrer">Официальный источник ↗</a>}
       </div>
     </section>
   </div>;

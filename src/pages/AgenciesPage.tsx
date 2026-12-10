@@ -6,8 +6,21 @@ import { SectionTitle } from '../components/SectionTitle';
 import { OfficialLinks } from '../components/OfficialLinks';
 import { useLanguage } from '../i18n';
 
-type Related = { id: string; name: string; relationshipType?: string; startDate?: string; endDate?: string };
+type Related = { id: string; name: string; relationshipType?: string; context?: string; startDate?: string; endDate?: string };
 type Agency = { id: string; name: string; country?: string; website?: string; description?: string; idols: Related[]; groups: Related[] };
+
+function agencyRelationLabel(type: string | undefined, english: boolean) {
+  const labels: Record<string, [string, string]> = {
+    management: ['Менеджмент', 'Management'],
+    label: ['Лейбл', 'Label'],
+    distribution: ['Дистрибуция', 'Distribution'],
+    exclusive: ['Эксклюзивный контракт', 'Exclusive contract'],
+    solo: ['Сольная деятельность', 'Solo activities'],
+    group_activity: ['Деятельность в группе', 'Group activities'],
+    other: ['Другое', 'Other'],
+  };
+  return type && labels[type] ? labels[type][english ? 1 : 0] : english ? 'Agency relationship' : 'Связь с компанией';
+}
 
 export function AgenciesPage() {
   const { language, t } = useLanguage(); const en = language !== 'ru';
@@ -34,6 +47,8 @@ export function AgenciesPage() {
 }
 
 export function AgencyDetailPage() {
+  const { language } = useLanguage();
+  const en = language !== 'ru';
   const {id}=useParams();
   const [agency,setAgency]=useState<Agency|null>(null);
   const [loading,setLoading]=useState(true);
@@ -42,5 +57,5 @@ export function AgencyDetailPage() {
   if(!agency)return <div className="page"><div className="state-panel"><h1>Компания не найдена</h1><Link to="/agencies">Вернуться к компаниям</Link></div></div>;
   const sortedIdols=[...agency.idols].sort((a,b)=>a.name.localeCompare(b.name,'ru',{sensitivity:'base'}));
   const sortedGroups=[...agency.groups].sort((a,b)=>a.name.localeCompare(b.name,'ru',{sensitivity:'base'}));
-  return <div className="page agency-detail-page"><Link className="back-link" to="/agencies">← Все компании</Link><section className="agency-hero"><Building2 size={32}/><div><h1>{agency.name}</h1><p>{agency.country||'Страна не указана'}</p></div><OfficialLinks socials={false} website={agency.website}/><FavoriteToggle type="agency" id={agency.id} label={agency.name}/></section>{agency.description&&<p className="agency-description">{agency.description}</p>}<section className="profile-section"><div className="profile-section-heading"><h2>Артисты</h2><span>{sortedIdols.length}</span></div>{sortedIdols.length?<div className="agency-related-list">{sortedIdols.map(item=><Link key={item.id} to={`/idols/${encodeURIComponent(item.id)}`}><span>{item.name}</span><small>{item.relationshipType||'Связь с компанией'}</small><ArrowRight size={16}/></Link>)}</div>:<p className="related-news-empty">Связанные артисты пока не добавлены.</p>}</section><section className="profile-section"><div className="profile-section-heading"><h2>Группы</h2><span>{sortedGroups.length}</span></div>{sortedGroups.length?<div className="agency-related-list">{sortedGroups.map(item=><Link key={item.id} to={`/groups/${encodeURIComponent(item.id)}`}><span>{item.name}</span><small>{item.relationshipType||'Связь с компанией'}</small><ArrowRight size={16}/></Link>)}</div>:<p className="related-news-empty">Связанные группы пока не добавлены.</p>}</section></div>;
+  return <div className="page agency-detail-page"><Link className="back-link" to="/agencies">← Все компании</Link><section className="agency-hero"><Building2 size={32}/><div><h1>{agency.name}</h1><p>{agency.country||'Страна не указана'}</p></div><OfficialLinks socials={false} website={agency.website}/><FavoriteToggle type="agency" id={agency.id} label={agency.name}/></section>{agency.description&&<p className="agency-description">{agency.description}</p>}<section className="profile-section"><div className="profile-section-heading"><h2>Артисты</h2><span>{sortedIdols.length}</span></div>{sortedIdols.length?<div className="agency-related-list">{sortedIdols.map(item=><Link key={item.id} to={`/idols/${encodeURIComponent(item.id)}`}><span>{item.name}</span><small>{item.context||agencyRelationLabel(item.relationshipType,en)}</small><ArrowRight size={16}/></Link>)}</div>:<p className="related-news-empty">Связанные артисты пока не добавлены.</p>}</section><section className="profile-section"><div className="profile-section-heading"><h2>Группы</h2><span>{sortedGroups.length}</span></div>{sortedGroups.length?<div className="agency-related-list">{sortedGroups.map(item=><Link key={item.id} to={`/groups/${encodeURIComponent(item.id)}`}><span>{item.name}</span><small>{item.context||agencyRelationLabel(item.relationshipType,en)}</small><ArrowRight size={16}/></Link>)}</div>:<p className="related-news-empty">Связанные группы пока не добавлены.</p>}</section></div>;
 }

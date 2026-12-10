@@ -14,6 +14,7 @@ import { IdolsPage } from './pages/IdolsPage';
 import { NewsPage } from './pages/NewsPage';
 import { FavoritesPage } from './pages/FavoritesPage';
 import { AgenciesPage, AgencyDetailPage } from './pages/AgenciesPage';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
 
 
 function ScrollToTop() {
@@ -78,6 +79,7 @@ function AppRoutes() {
         <Route path="/news" element={<NewsPage />} />
         <Route path="/corrections" element={<CorrectionsPage />} />
         <Route path="/favorites" element={<FavoritesPage />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route
           path="*"
           element={

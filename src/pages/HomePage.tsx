@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAppSelector } from '../app/hooks';
-import { fetchGroups, fetchNews } from '../utils/contentStorage';
-import type { MusicGroup } from '../data/groups';
+import { fetchIdolRanking, fetchYoutubeRanking, fetchNews, type RankedIdol } from '../utils/contentStorage';
+import type { RankedMusicGroup } from '../data/groups';
 import type { NewsItem } from '../data/mockData';
 
 import { assetUrl } from '../utils/assetUrl';
@@ -42,18 +41,30 @@ const heroSlides = [
 
 export function HomePage() {
   const { language, t } = useLanguage(); const en = language !== 'ru';
-  const idols = useAppSelector((state) => state.idols.items);
-  const popularIdols = idols.slice(0, 10);
-  const [topGroups, setTopGroups] = useState<MusicGroup[]>([]);
+  const [popularIdols, setPopularIdols] = useState<RankedIdol[]>([]);
+  const [idolRankingStatus, setIdolRankingStatus] = useState<'loading' | 'ready' | 'empty' | 'unavailable'>('loading');
+  const [topGroups, setTopGroups] = useState<RankedMusicGroup[]>([]);
+  const [rankingStatus, setRankingStatus] = useState<'loading' | 'ready' | 'not_configured' | 'missing_channels' | 'unavailable'>('loading');
   const [news, setNews] = useState<NewsItem[]>([]);
   const [groupsError, setGroupsError] = useState(false);
   const [newsError, setNewsError] = useState(false);
   const [heroSlide, setHeroSlide] = useState(0);
   useEffect(() => {
     let active = true;
-    void fetchGroups()
-      .then((groups) => { if (active) setTopGroups(groups.slice(0, 10)); })
-      .catch(() => { if (active) setGroupsError(true); });
+    void fetchIdolRanking()
+      .then((result) => {
+        if (!active) return;
+        setPopularIdols(result.items);
+        setIdolRankingStatus(result.status);
+      })
+      .catch(() => { if (active) setIdolRankingStatus('unavailable'); });
+    void fetchYoutubeRanking()
+      .then((result) => {
+        if (!active) return;
+        setTopGroups(result.items.slice(0, 10));
+        setRankingStatus(result.status);
+      })
+      .catch(() => { if (active) { setGroupsError(true); setRankingStatus('unavailable'); } });
     void fetchNews()
       .then((items) => {
         // Hide the first three homepage headlines; keep the remaining seven visible.
@@ -87,9 +98,6 @@ export function HomePage() {
             {heroSlides.map((slide, index) => <button key={slide.groupId} type="button" aria-label={`Показать ${slide.groupName}`} className={heroSlide === index ? 'active' : ''} onClick={() => setHeroSlide(index)} />)}
           </div>
         </div>
-        <div className="dashboard-hero-copy">
-          <h1>{t('homeHeadline')}</h1>
-        </div>
       </section>
 
       <section className="dashboard-columns">
@@ -107,26 +115,36 @@ export function HomePage() {
         </div>
 
         <div className="dashboard-column">
-          <div className="dashboard-column-heading"><h2>{t('topGroups')}</h2><Link to="/groups">{t('allGroups')}</Link></div>
+          <div className="dashboard-column-heading"><h2>{en ? 'YouTube ranking' : 'Рейтинг YouTube'}</h2><Link to="/groups">{t('allGroups')}</Link></div>
           <div className="dashboard-ranking">
-            {groupsError && <p role="status">{en ? 'Could not load groups.' : 'Не удалось загрузить группы.'}</p>}
-            {topGroups.map((group) => (
-              <Link to={`/groups/${group.id}`} className="dashboard-rank" key={group.id}>
+            {rankingStatus === 'not_configured' && <p role="status">{en ? 'Add YOUTUBE_API_KEY to the server environment to enable live stats.' : 'Добавьте YOUTUBE_API_KEY в настройки сервера, чтобы включить рейтинг.'}</p>}
+            {rankingStatus === 'missing_channels' && <p role="status">{en ? 'Add official YouTube channel links to group profiles in the admin panel.' : 'Добавьте ссылки на официальные YouTube-каналы в профили групп через админ-панель.'}</p>}
+            {(groupsError || rankingStatus === 'unavailable') && <p role="status">{en ? 'YouTube ranking is temporarily unavailable.' : 'Рейтинг YouTube временно недоступен.'}</p>}
+            {rankingStatus === 'loading' && <p role="status">{en ? 'Loading ranking…' : 'Загружаем рейтинг…'}</p>}
+            {topGroups.map((group, index) => (
+              <Link to={`/groups/${group.id}`} className="dashboard-rank" key={group.id} title={group.channelTitle}>
+                <span className="rank-position">{index + 1}</span>
                 <span className="rank-logo"><img onLoad={(event) => event.currentTarget.classList.add("is-loaded")} onError={(event) => event.currentTarget.classList.add("is-error")} loading="lazy" decoding="async" src={groupLogos[group.id]} alt="" /></span>
                 <strong>{group.name}</strong>
+                <span className="rank-subscribers">{group.subscribers == null ? '—' : new Intl.NumberFormat(en ? 'en' : 'ru').format(group.subscribers)} {en ? 'subs' : 'подп.'}</span>
               </Link>
             ))}
           </div>
         </div>
 
         <div className="dashboard-column">
-          <div className="dashboard-column-heading"><h2>{t('popularIdols')}</h2><Link to="/idols">{t('allIdols')}</Link></div>
+          <div className="dashboard-column-heading"><h2>{en ? 'IDOLVERSE Idol Ranking' : 'Рейтинг айдолов IDOLVERSE'}</h2><Link to="/idols">{t('allIdols')}</Link></div>
           <div className="dashboard-popular-list">
-            {popularIdols.map((idol) => (
+            <p className="idol-ranking-note">{en ? 'One account adds one vote per idol by adding them to Favorites.' : 'Голос — добавление айдола в избранное. Один аккаунт учитывается один раз на айдола.'}</p>
+            {idolRankingStatus === 'loading' && <p role="status">{en ? 'Loading ranking…' : 'Загружаем рейтинг…'}</p>}
+            {idolRankingStatus === 'empty' && <p role="status">{en ? 'No votes yet. Add an idol to Favorites to support them.' : 'Пока нет голосов. Добавьте любимого айдола в избранное, чтобы поддержать его.'}</p>}
+            {idolRankingStatus === 'unavailable' && <p role="status">{en ? 'Idol ranking is temporarily unavailable.' : 'Рейтинг айдолов временно недоступен.'}</p>}
+            {popularIdols.map((idol, index) => (
               <Link to={`/idols/${idol.id}`} className="dashboard-popular-item" key={idol.id}>
+                <span className="rank-position">{index + 1}</span>
                 <span className="popular-avatar">{idol.photo ? <img onLoad={(event) => event.currentTarget.classList.add("is-loaded")} onError={(event) => event.currentTarget.classList.add("is-error")} loading="lazy" decoding="async" src={idol.photo} alt="" /> : idol.name.slice(0, 1)}</span>
                 <strong>{idol.name}</strong>
-                <span className="popular-direction">{idol.direction}</span>
+                <span className="popular-votes">{new Intl.NumberFormat(en ? 'en' : 'ru').format(idol.votes)} {en ? 'votes' : 'голосов'}</span>
               </Link>
             ))}
           </div>

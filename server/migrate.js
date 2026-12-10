@@ -7,6 +7,7 @@ const { Pool } = pg;
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const migrationDirectory = fileURLToPath(new URL('../database/migrations/', import.meta.url));
 const migrationLockId = 1730298124;
+const migrationsWithDataChanges = new Set(['009_split_group_agencies.sql', '010_group_activity_agencies.sql', '011_bighit_profile_content.sql', '013_member_profile_photos.sql']);
 
 const baselineTables = [
   'agencies', 'idols', 'music_groups', 'group_memberships', 'idol_agencies', 'group_agencies',
@@ -34,9 +35,16 @@ const migrationColumns = new Map([
   ['008_group_content_fields.sql', [
     ['music_groups', 'member_names'], ['music_groups', 'milestones'], ['music_groups', 'group_gallery'],
   ]],
+  ['009_split_group_agencies.sql', [['group_agencies', 'agency_id'], ['agencies', 'id']]],
+  ['010_group_activity_agencies.sql', [['idol_agencies', 'context'], ['agencies', 'id']]],
+  ['012_auth_registration.sql', [
+    ['users', 'google_sub'], ['email_verification_tokens', 'token_hash'], ['auth_sessions', 'token_hash'],
+  ]],
+  ['013_member_profile_photos.sql', [['idols', 'photo_url'], ['music_groups', 'group_photo_url']]],
 ]);
 
 function migrationState(filename, tables, columns) {
+  if (migrationsWithDataChanges.has(filename)) return 'pending';
   if (filename === '001_initial_schema.sql') {
     const present = baselineTables.filter((table) => tables.has(table)).length;
     if (present === baselineTables.length) return 'applied';

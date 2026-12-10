@@ -11,6 +11,7 @@ import { AgencyNameLinks } from '../components/AgencyNameLinks';
 import { OfficialLinks } from '../components/OfficialLinks';
 import { useLanguage } from '../i18n';
 import { resolveAlbumDescription } from '../data/albumTranslations';
+import { formatDisplayDate } from '../utils/formatDisplayDate';
 
 export function GroupDetailPage() {
   const { id } = useParams();
@@ -23,7 +24,7 @@ export function GroupDetailPage() {
   const gallery = useRef<HTMLDivElement>(null);
   const groupPhotoRef = useRef<HTMLImageElement>(null);
   const groupVisualRef = useRef<HTMLDivElement>(null);
-  const [selectedAlbum, setSelectedAlbum] = useState<{year:string;title:string;releaseDate?:string;image?:string;description?:string;tracks?:string[]}|null>(null);
+  const [selectedAlbum, setSelectedAlbum] = useState<{year:string;title:string;releaseDate?:string;image?:string;description?:string;tracks?:string[];sourceUrl?:string}|null>(null);
   const [selectedPhoto, setSelectedPhoto] = useState<{ src: string; alt: string } | null>(null);
 
   useEffect(() => {
@@ -90,7 +91,7 @@ export function GroupDetailPage() {
         </div>
         <div className="group-profile-facts">
         <div><Globe2/><span>Страна</span><strong>{group.country}</strong></div>
-        <div><CalendarDays/><span>Дата дебюта</span><strong>{group.debut}</strong></div>
+        <div><CalendarDays/><span>Дата дебюта</span><strong>{formatDisplayDate(group.debut)}</strong></div>
         <div><Building2/><span>Агентство</span><strong><AgencyNameLinks name={group.agency}/></strong></div>
         <div><Users/><span>Участники</span><strong>{group.memberCount}</strong></div>
         <div><Music2/><span>Статус</span><strong>{group.status}</strong></div>
@@ -98,8 +99,12 @@ export function GroupDetailPage() {
       </div>
     </section>
 
+    {group.description && <section className="profile-section profile-biography">
+      <div className="profile-section-heading"><h2>О группе</h2></div>
+      <p>{group.description}</p>
+    </section>}
+
     <section className="profile-section group-members-section">
-      <div className="profile-section-heading"><h2>Участники</h2><span className="group-section-count">{group.memberCount} участников</span></div>
       <div className="group-member-carousel">
         <div className="group-member-track" ref={gallery}>
           {members.map((member, index) => <article className="group-member-card" key={member.name}>
@@ -119,7 +124,7 @@ export function GroupDetailPage() {
 
     <RelatedNewsCarousel items={relatedNews}/>
     <GroupStrip title="Дискография" items={group.discography} onAlbumClick={setSelectedAlbum}/>
-    {selectedAlbum && <AlbumModal album={selectedAlbum} onClose={() => setSelectedAlbum(null)}/>}
+    {selectedAlbum && <AlbumModal album={selectedAlbum} groupName={group.name} agencyName={group.agency} onClose={() => setSelectedAlbum(null)}/>}
 
     <section className="profile-section">
       <div className="profile-section-heading"><h2>Фотографии</h2></div>
@@ -131,7 +136,7 @@ export function GroupDetailPage() {
   </div>;
 }
 
-type AlbumItem = { year: string; title: string; releaseDate?: string; image?: string; description?: string; tracks?: string[] };
+type AlbumItem = { year: string; title: string; releaseDate?: string; image?: string; description?: string; tracks?: string[]; sourceUrl?: string };
 
 function releaseOrder(item: AlbumItem) {
   const value = item.releaseDate || item.year || '';
@@ -159,7 +164,7 @@ function GroupStrip({title,items,onAlbumClick}:{title:string;items:AlbumItem[];o
         {sortedItems.map(item => <article className={`profile-timeline-card ${isDiscography ? 'album-clickable' : ''}`} key={`${item.year}-${item.title}`}>
           {isDiscography ? <button className="album-card-button" type="button" onClick={() => onAlbumClick?.(item)} aria-label={`Открыть альбом ${item.title}`}>
             <div className={`profile-card-art ${item.image ? 'has-album-cover' : ''}`}>{item.image ? <img onLoad={(event) => event.currentTarget.classList.add("is-loaded")} onError={(event) => event.currentTarget.classList.add("is-error")} loading="lazy" decoding="async" className="album-cover-foreground" src={item.image} alt={`Обложка ${item.title}`}/> : <><Music2 size={25}/><span>ОБЛОЖКА АЛЬБОМА</span></>}</div>
-            <div className="profile-card-caption"><strong>{item.releaseDate ?? item.year}</strong><span>{item.title}</span></div>
+            <div className="profile-card-caption"><strong>{formatDisplayDate(item.releaseDate ?? item.year)}</strong><span>{item.title}</span></div>
           </button> : <><div className="profile-card-art"><Music2 size={25}/><span>ИЗОБРАЖЕНИЕ</span></div><div className="profile-card-caption"><strong>{item.year}</strong><span>{item.title}</span></div></>}
         </article>)}
       </div>
@@ -168,7 +173,7 @@ function GroupStrip({title,items,onAlbumClick}:{title:string;items:AlbumItem[];o
   </section>;
 }
 
-function AlbumModal({album,onClose}:{album:AlbumItem;onClose:()=>void}) {
+function AlbumModal({album,groupName,agencyName,onClose}:{album:AlbumItem;groupName:string;agencyName:string;onClose:()=>void}) {
   const { language } = useLanguage();
   const description = resolveAlbumDescription(album.releaseDate, album.description, language);
   useEffect(() => {
@@ -180,15 +185,16 @@ function AlbumModal({album,onClose}:{album:AlbumItem;onClose:()=>void}) {
   return <div className="album-modal-backdrop" role="presentation" onMouseDown={event => { if(event.target === event.currentTarget) onClose(); }}>
     <section className="album-modal" role="dialog" aria-modal="true" aria-labelledby="album-modal-title">
       <button className="album-modal-close" type="button" onClick={onClose} aria-label={language==='ru'?'Закрыть':language==='en'?'Close':language==='ko'?'닫기':language==='zh'?'关闭':'閉じる'}>×</button>
-      <div className="album-modal-cover">{album.image ? <img onLoad={(event) => event.currentTarget.classList.add("is-loaded")} onError={(event) => event.currentTarget.classList.add("is-error")} loading="lazy" decoding="async" src={album.image} alt={`Обложка альбома ${album.title}`}/> : <div className="album-modal-cover-placeholder"><Music2 size={42}/><span>SEVENTEEN</span></div>}</div>
+      <div className="album-modal-cover">{album.image ? <img onLoad={(event) => event.currentTarget.classList.add("is-loaded")} onError={(event) => event.currentTarget.classList.add("is-error")} loading="lazy" decoding="async" src={album.image} alt={`Обложка альбома ${album.title}`}/> : <div className="album-modal-cover-placeholder"><Music2 size={42}/><span>{groupName}</span></div>}</div>
       <div className="album-modal-content">
-        <span className="album-modal-eyebrow">SEVENTEEN · {language==='ru'?'ДИСКОГРАФИЯ':language==='en'?'DISCOGRAPHY':language==='ko'?'음반 목록':language==='zh'?'作品目录':'ディスコグラフィー'}</span>
+        <span className="album-modal-eyebrow">{groupName} · {language==='ru'?'ДИСКОГРАФИЯ':language==='en'?'DISCOGRAPHY':language==='ko'?'음반 목록':language==='zh'?'作品目录':'ディスコグラフィー'}</span>
         <h2 id="album-modal-title">{album.title}</h2>
-        <div className="album-modal-meta"><span>{language==='ru'?'Артист':language==='en'?'Artist':language==='ko'?'아티스트':language==='zh'?'艺人':'アーティスト'}</span><strong>세븐틴 (SEVENTEEN)</strong><span>{language==='ru'?'Релиз':language==='en'?'Release':language==='ko'?'발매':language==='zh'?'发行日期':'リリース'}</span><strong>{album.releaseDate ?? album.year}</strong></div>
+        <div className="album-modal-meta"><span>{language==='ru'?'Артист':language==='en'?'Artist':language==='ko'?'아티스트':language==='zh'?'艺人':'アーティスト'}</span><strong>{groupName}</strong><span>{language==='ru'?'Релиз':language==='en'?'Release':language==='ko'?'발매':language==='zh'?'发行日期':'リリース'}</span><strong>{formatDisplayDate(album.releaseDate ?? album.year)}</strong></div>
         <h3>{language==='ru'?'Описание альбома':language==='en'?'Album description':language==='ko'?'앨범 소개':language==='zh'?'专辑介绍':'アルバム紹介'}</h3>
         {description.language !== language && <small className="album-original-note">{language==='ru'?'Показан оригинал на корейском языке':language==='en'?'Showing the Korean original':language==='zh'?'当前显示韩文原文':'韓国語の原文を表示中'}</small>}
         <p className="album-description-copy">{description.text || (language==='ru'?'Описание альбома будет добавлено позже.':'Album description will be added later.')}</p>
-        {album.tracks && <><h3>{language==='ru'?'Трек-лист':language==='en'?'Tracklist':language==='ko'?'트랙리스트':language==='zh'?'曲目列表':'トラックリスト'}</h3><ol className="album-tracklist">{album.tracks.map((track,index)=><li key={`${track}-${index}`}><span>{String(index+1).padStart(2,'0')}</span>{track}</li>)}</ol></>}<a className="album-source-link" href="https://pledis.co.kr/ko/artist/detail/seventeen/discography/" target="_blank" rel="noreferrer">{language==='ru'?'Источник':language==='en'?'Source':language==='ko'?'출처':language==='zh'?'来源':'出典'}: PLEDIS Entertainment ↗</a>
+        {album.tracks && <><h3>{language==='ru'?'Трек-лист':language==='en'?'Tracklist':language==='ko'?'트랙리스트':language==='zh'?'曲目列表':'トラックリスト'}</h3><ol className="album-tracklist">{album.tracks.map((track,index)=><li key={`${track}-${index}`}><span>{String(index+1).padStart(2,'0')}</span>{track}</li>)}</ol></>}
+        {album.sourceUrl && <a className="album-source-link" href={album.sourceUrl} target="_blank" rel="noreferrer">{language==='ru'?'Официальный источник':language==='en'?'Official source':language==='ko'?'공식 출처':language==='zh'?'官方来源':'公式情報'}: {agencyName} ↗</a>}
       </div>
     </section>
   </div>;
