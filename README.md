@@ -166,3 +166,58 @@ Frontend и API работают в одном веб-сервисе Render и �
 Рейтинг айдолов IDOLVERSE основан на избранном зарегистрированных пользователей: один аккаунт может добавить конкретного айдола в избранное один раз, и это считается одним голосом. На главной показываются до десяти айдолов с наибольшим числом голосов; повторные голоса не учитываются.
 
 `render.yaml` сейчас задаёт бесплатные планы для веб-сервиса и базы. Условия хранения данных, сна и резервного копирования зависят от выбранного плана Render; перед использованием с важными данными проверь актуальные ограничения в панели Render и настрой резервное копирование.
+
+## Финальные ссылки
+
+- Репозиторий: https://github.com/matvey-karashpanov/idolverse-mvp
+- Приложение и API разворачиваются одним сервисом Render из `render.yaml`; после создания Blueprint укажите выданный URL здесь. Проверка API: `<URL>/api/health`.
+- Публичный лендинг этапа 2 и презентация этапа 1: добавьте реальные ссылки на сданные результаты. Их адреса не хранятся в репозитории и не могут быть восстановлены из исходников.
+
+## API: основные маршруты
+
+Все ответы — JSON. Ошибка возвращается объектом `{ "error": "..." }`. Административные маршруты требуют сессию администратора, пользовательские — сессию пользователя.
+
+| Метод | Маршрут | Назначение | Ответы |
+|---|---|---|---|
+| GET | `/api/health` | Проверка API и PostgreSQL | 200, 503 |
+| GET | `/api/idols`, `/api/groups`, `/api/agencies`, `/api/albums`, `/api/news` | Чтение каталогов | 200, 503 |
+| POST | `/api/submissions` | Создать обращение: `email`, `target`, `message`, необязательное `name` | 201, 400 |
+| GET | `/api/admin/submissions` | Список обращений | 200, 401 |
+| PATCH / DELETE | `/api/admin/submissions/:id` | Обновить статус/ответ или удалить обращение | 200, 401, 404 |
+| POST / PUT / DELETE | `/api/admin/{idols,groups,news,agencies,albums}/:id` | Создать или обновить запись с указанным ID, либо архивировать её | 200, 400, 401, 404 |
+| GET / POST | `/api/favorites` | Получить избранное или добавить `{ "type": "idol", "id": "..." }` | 200, 401, 404 |
+| DELETE | `/api/favorites/:type/:id` | Удалить из избранного | 200, 401 |
+| GET | `/api/rankings/youtube`, `/api/rankings/idols` | Рейтинги групп и артистов | 200, 503 |
+| POST | `/api/auth/register`, `/api/auth/login`, `/api/auth/logout` | Регистрация и вход | 200, 201, 400, 401, 403 |
+
+Пример проверки сервера:
+
+```bash
+curl http://localhost:3001/api/health
+# {"status":"ok","database":"connected"}
+```
+
+Шаблон переменных окружения: `server/.env.example`. Используются `DATABASE_URL`, `PORT`, `CORS_ORIGIN`, `APP_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`; `RESEND_API_KEY`, `AUTH_EMAIL_FROM`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` и `YOUTUBE_API_KEY` включают дополнительные интеграции. Секреты задаются в окружении хостинга и не коммитятся.
+
+## Дополнительные проверки
+
+```bash
+npm test                 # unit и компонентные тесты
+npm run test:api          # API CRUD, валидация и 404 на отдельной тестовой БД
+npm run test:e2e          # Playwright: отправка обращения через UI и проверка через API
+npm run storybook         # интерактивные истории переиспользуемых компонентов
+npm run storybook:build   # production-сборка Storybook
+npm run test:visual       # сравнение скриншотов уже собранного Storybook через Playwright
+```
+
+### Подготовка тестовой базы
+
+API- и E2E-тесты используют отдельную PostgreSQL-базу. Для локального запуска создайте её в отдельном контейнере:
+
+```bash
+docker run --name idolverse-test-db -e POSTGRES_USER=idolverse -e POSTGRES_PASSWORD=local_test_password -e POSTGRES_DB=idolverse_test -p 5435:5432 -v idolverse-test-db-data:/var/lib/postgresql -d postgres:18
+```
+
+Скопируйте `server/.env.example` в `server/.env.local`, задайте `TEST_DATABASE_URL=postgresql://idolverse:local_test_password@127.0.0.1:5435/idolverse_test`, `TEST_ADMIN_EMAIL`, `TEST_ADMIN_PASSWORD` и соответствующий `TEST_ADMIN_PASSWORD_HASH`. Хеш тестового пароля создаётся командой `npm run admin:hash`; используйте отдельный пароль, не пароль от production.
+
+`npm run test:api` и `npm run test:e2e` применяют миграции к тестовой базе и отказываются запускаться, если имя базы не содержит `test`. Сквозной тест сохраняет обращение через форму, находит его через защищённый API, затем удаляет тестовую запись. Для визуальных тестов установите Chromium один раз командой `npx playwright install chromium`.

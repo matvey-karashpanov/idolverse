@@ -9,6 +9,7 @@ import { GroupsPage } from './GroupsPage';
 import { NewsPage } from './NewsPage';
 import idolsReducer from '../features/idols/idolsSlice';
 import correctionsReducer from '../features/corrections/correctionsSlice';
+import catalogReducer from '../features/catalog/catalogSlice';
 import type { MusicGroup } from '../data/groups';
 import type { NewsItem } from '../data/mockData';
 
@@ -86,7 +87,14 @@ function renderAdmin() {
 }
 
 function renderGroups() {
-  return render(<MemoryRouter><GroupsPage /></MemoryRouter>);
+  const store = configureStore({
+    reducer: { idols: idolsReducer, corrections: correctionsReducer, catalog: catalogReducer },
+  });
+  return render(
+    <Provider store={store}>
+      <MemoryRouter><GroupsPage /></MemoryRouter>
+    </Provider>,
+  );
 }
 
 function renderNews() {

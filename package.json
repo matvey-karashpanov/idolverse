@@ -17,6 +17,12 @@
     "preview": "vite preview",
     "test": "vitest run --config vitest.config.ts",
     "test:watch": "vitest --config vitest.config.ts",
+    "test:api": "node --env-file-if-exists=server/.env.local --test server/tests/api.integration.test.js",
+    "api:test": "node --env-file-if-exists=server/.env.local server/test-server.js",
+    "test:e2e": "node --env-file-if-exists=server/.env.local node_modules/@playwright/test/cli.js test",
+    "storybook": "node .storybook/cli.js dev -p 6006 --disable-telemetry --no-open",
+    "storybook:build": "node .storybook/cli.js build --disable-telemetry",
+    "test:visual": "playwright test --config playwright.visual.config.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
@@ -30,6 +36,9 @@
     "react-router-dom": "^6.28.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@storybook/react": "^8.6.14",
+    "@storybook/react-vite": "^8.6.14",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.1.0",
     "@testing-library/user-event": "^14.5.2",
@@ -38,6 +47,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "jsdom": "^25.0.1",
     "prettier": "^3.4.2",
+    "storybook": "^8.6.14",
     "typescript": "~5.7.2",
     "vite": "^6.0.7",
     "vitest": "^2.1.8"
