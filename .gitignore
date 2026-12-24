@@ -4,4 +4,5 @@ coverage
 *.local
 server/.env
 server/.env.local
+server/*.dump
 .DS_Store
