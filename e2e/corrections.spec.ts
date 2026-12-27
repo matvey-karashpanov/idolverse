@@ -7,7 +7,7 @@ test('visitor submits a correction and the admin API can retrieve it', async ({ 
 
   await page.goto('/corrections');
   await page.locator('input[type="email"]').fill(`${marker}@example.com`);
-  await page.locator('select').selectOption({ label: 'Другое' });
+  await page.locator('.feedback-form select').selectOption({ label: 'Другое' });
   await page.locator('textarea').fill(message);
   await page.getByRole('button', { name: /Отправить|Submit/i }).click();
   await expect(page.getByRole('status')).toContainText(/отправлено|сохранено|sent|saved/i);
