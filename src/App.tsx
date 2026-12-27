@@ -16,7 +16,6 @@ import { FavoritesPage } from './pages/FavoritesPage';
 import { AgenciesPage, AgencyDetailPage } from './pages/AgenciesPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
 
-
 function ScrollToTop() {
   const { pathname, hash } = useLocation();
 

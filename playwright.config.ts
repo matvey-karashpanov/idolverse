@@ -19,6 +19,9 @@ export default defineConfig({
       url: appURL,
       reuseExistingServer: false,
       timeout: 60_000,
+      // GitHub Pages sets this to /<repository>/ for production builds.
+      // E2E runs against the local root URL, so keep the router basename at /.
+      env: { VITE_BASE_PATH: '/' },
     },
   ],
 });
