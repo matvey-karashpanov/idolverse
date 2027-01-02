@@ -10209,19 +10209,23 @@ img.is-error {
   background: #151426;
 }
 .home-search-intro {
-  width: min(100% - 32px, 1180px);
-  margin: 0 auto 18px;
-  padding: 18px 22px;
-  border: 1px solid var(--border, rgba(255,255,255,.1));
-  border-radius: 18px;
-  background: var(--surface, rgba(255,255,255,.035));
+  width: 100%;
+  margin: 0;
+  padding: clamp(18px, 2.4vw, 30px) clamp(24px, 4vw, 64px) clamp(16px, 2vw, 24px);
+  border: 0;
+  background: transparent;
 }
 .home-search-intro h1 {
   margin: 0;
-  font-size: clamp(1.25rem, 2.4vw, 1.8rem);
+  color: #f3efff;
+  font-size: clamp(1.2rem, 2vw, 1.6rem);
+  font-weight: 700;
   line-height: 1.25;
+  letter-spacing: -.025em;
 }
 .home-search-intro p {
-  margin: 7px 0 0;
-  color: var(--text-muted, #a5a9b5);
+  margin: 6px 0 0;
+  color: #aaa4c2;
+  font-size: clamp(.88rem, 1.2vw, 1rem);
+  line-height: 1.5;
 }
