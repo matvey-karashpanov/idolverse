@@ -10209,23 +10209,52 @@ img.is-error {
   background: #151426;
 }
 .home-search-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(250px, 360px);
+  align-items: center;
+  gap: clamp(22px, 4vw, 64px);
   width: 100%;
   margin: 0;
-  padding: clamp(18px, 2.4vw, 30px) clamp(24px, 4vw, 64px) clamp(16px, 2vw, 24px);
+  padding: clamp(24px, 3.2vw, 42px) clamp(24px, 4vw, 64px) clamp(22px, 2.8vw, 36px);
   border: 0;
   background: transparent;
 }
+.home-search-copy { min-width: 0; }
 .home-search-intro h1 {
   margin: 0;
   color: #f3efff;
-  font-size: clamp(1.2rem, 2vw, 1.6rem);
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: -.025em;
+  font-size: clamp(1.8rem, 4vw, 3.25rem);
+  font-weight: 750;
+  line-height: 1.08;
+  letter-spacing: -.045em;
 }
 .home-search-intro p {
-  margin: 6px 0 0;
+  margin: 12px 0 0;
   color: #aaa4c2;
-  font-size: clamp(.88rem, 1.2vw, 1rem);
+  font-size: clamp(.95rem, 1.3vw, 1.1rem);
   line-height: 1.5;
+}
+.home-search-links { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.home-search-link {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px 10px;
+  min-height: 82px;
+  padding: 14px 15px;
+  color: #f3efff;
+  text-decoration: none;
+  border: 1px solid rgba(183, 159, 255, .18);
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(125, 91, 214, .13), rgba(31, 27, 55, .28));
+  transition: border-color .18s ease, background-color .18s ease, transform .18s ease;
+}
+.home-search-link:hover { border-color: rgba(190, 169, 255, .5); transform: translateY(-2px); }
+.home-search-link:focus-visible { outline: 2px solid #c4b2ff; outline-offset: 3px; }
+.home-search-link span { grid-column: 1 / -1; color: #a99bd0; font-size: .68rem; font-weight: 700; letter-spacing: .12em; }
+.home-search-link strong { font-size: .92rem; }
+.home-search-link svg { color: #bda9ff; }
+@media (max-width: 720px) {
+  .home-search-intro { grid-template-columns: 1fr; gap: 18px; padding: 24px 20px; }
+  .home-search-intro h1 { max-width: 15ch; font-size: clamp(1.85rem, 8vw, 2.6rem); }
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ArrowRight } from 'lucide-react';
 import { fetchIdolRanking, fetchYoutubeRanking, fetchNews, type RankedIdol } from '../utils/contentStorage';
 import type { RankedMusicGroup } from '../data/groups';
 import type { NewsItem } from '../data/mockData';
@@ -84,8 +85,14 @@ export function HomePage() {
   return (
     <div className="home-dashboard">
       <section className="home-search-intro">
-        <h1>{en ? 'K-pop, C-pop and J-pop artist catalog' : 'Каталог K-pop, C-pop и J-pop артистов'}</h1>
-        <p>{en ? 'Explore artist and group profiles, members, albums and news.' : 'Ищи профили артистов и групп, участников, альбомы и новости.'}</p>
+        <div className="home-search-copy">
+          <h1>{en ? 'K-pop, C-pop and J-pop artists' : 'K-pop, C-pop и J-pop — в одном месте'}</h1>
+          <p>{en ? 'Explore artist and group profiles, members, albums and news.' : 'Профили артистов и групп, участники, альбомы и новости.'}</p>
+        </div>
+        <nav className="home-search-links" aria-label={en ? 'Browse catalogs' : 'Каталоги артистов и групп'}>
+          <Link to="/idols" className="home-search-link"><span>{en ? 'ARTISTS' : 'АРТИСТЫ'}</span><strong>{en ? 'Find an idol' : 'Найти артиста'}</strong><ArrowRight size={18} /></Link>
+          <Link to="/groups" className="home-search-link"><span>{en ? 'GROUPS' : 'ГРУППЫ'}</span><strong>{en ? 'Explore groups' : 'Смотреть группы'}</strong><ArrowRight size={18} /></Link>
+        </nav>
       </section>
       <section className="dashboard-hero">
         <div className={`dashboard-hero-carousel hero-slide-${heroSlide} hero-gradient-${heroSlides[heroSlide].gradient}`} aria-label={en ? 'Group photo gallery' : 'Фотогалерея групп'}>
