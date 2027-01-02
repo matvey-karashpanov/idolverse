@@ -10208,3 +10208,20 @@ img.is-error {
   color: #f3efff;
   background: #151426;
 }
+.home-search-intro {
+  width: min(100% - 32px, 1180px);
+  margin: 0 auto 18px;
+  padding: 18px 22px;
+  border: 1px solid var(--border, rgba(255,255,255,.1));
+  border-radius: 18px;
+  background: var(--surface, rgba(255,255,255,.035));
+}
+.home-search-intro h1 {
+  margin: 0;
+  font-size: clamp(1.25rem, 2.4vw, 1.8rem);
+  line-height: 1.25;
+}
+.home-search-intro p {
+  margin: 7px 0 0;
+  color: var(--text-muted, #a5a9b5);
+}

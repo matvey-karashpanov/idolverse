@@ -1764,6 +1764,36 @@ const server = createServer(async (request, response) => {
     return;
   }
 
+  if (request.method === 'GET' && url.pathname === '/robots.txt') {
+    const siteUrl = (process.env.APP_URL || `https://${request.headers.host || 'localhost'}`).replace(/\/$/, '');
+    const body = `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /favorites\nDisallow: /corrections\nDisallow: /verify-email\nSitemap: ${siteUrl}/sitemap.xml\n`;
+    response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+    response.end(body);
+    return;
+  }
+
+  if (request.method === 'GET' && url.pathname === '/sitemap.xml') {
+    try {
+      const siteUrl = (process.env.APP_URL || `https://${request.headers.host || 'localhost'}`).replace(/\/$/, '');
+      const [groups, idols] = await Promise.all([
+        pool.query('SELECT id FROM music_groups WHERE deleted_at IS NULL ORDER BY id'),
+        pool.query('SELECT id FROM idols WHERE deleted_at IS NULL ORDER BY id'),
+      ]);
+      const paths = ['/', '/groups', '/idols', '/agencies', '/news',
+        ...groups.rows.map(({ id }) => `/groups/${id}`),
+        ...idols.rows.map(({ id }) => `/idols/${id}`)];
+      const entries = paths.map((path) => `  <url><loc>${siteUrl}${path}</loc></url>`).join('\n');
+      const body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</urlset>\n`;
+      response.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+      response.end(body);
+    } catch (error) {
+      console.error('Sitemap generation failed:', error.message);
+      response.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' });
+      response.end('Sitemap temporarily unavailable');
+    }
+    return;
+  }
+
   if (request.method === 'GET' && routes.has(url.pathname)) {
     try {
       const { rows } = await pool.query(routes.get(url.pathname));

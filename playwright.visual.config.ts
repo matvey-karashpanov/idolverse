@@ -11,7 +11,9 @@ export default defineConfig({
   webServer: process.env.STORYBOOK_URL ? undefined : {
     command: 'node server/static-server.js storybook-static 6006',
     url: baseURL,
-    reuseExistingServer: !process.env.CI,
+    // Always test the freshly built Storybook artifact instead of reusing a
+    // stale local dev server that may render different component dimensions.
+    reuseExistingServer: false,
     timeout: 120_000,
   },
 });

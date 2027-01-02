@@ -83,6 +83,10 @@ export function HomePage() {
 
   return (
     <div className="home-dashboard">
+      <section className="home-search-intro">
+        <h1>{en ? 'K-pop, C-pop and J-pop artist catalog' : 'Каталог K-pop, C-pop и J-pop артистов'}</h1>
+        <p>{en ? 'Explore artist and group profiles, members, albums and news.' : 'Ищи профили артистов и групп, участников, альбомы и новости.'}</p>
+      </section>
       <section className="dashboard-hero">
         <div className={`dashboard-hero-carousel hero-slide-${heroSlide} hero-gradient-${heroSlides[heroSlide].gradient}`} aria-label={en ? 'Group photo gallery' : 'Фотогалерея групп'}>
           <Link className="dashboard-hero-slide-link" to={heroSlides[heroSlide].groupId === 'newjeans' ? '/groups' : `/groups/${heroSlides[heroSlide].groupId}`} aria-label={`Открыть ${heroSlides[heroSlide].groupName}`}>
